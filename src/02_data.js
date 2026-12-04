@@ -13,13 +13,13 @@ const MAPS = [
   { name: 'Sa Mạc Hoang Sơ', en: 'Barren Wastes', stdHP: 130, dps: 32, ground: '#b89a5e', ground2: '#a4874f', deco: '#8d6f3c', wall: '#5e4527',
     mobs: [{ name: 'Bọ Cạp Cát', type: 'melee', col: '#c9a25b' }, { name: 'Kền Kền Đá', type: 'ranged', col: '#8b6b4a', projCol: '#d9b27a' }],
     common: 'Mai Cát Vàng', mini: 'centipede', apex: 'karkadonn', meal: 'Thịt Nướng Sa Mạc' },
-  { name: 'Núi Băng 0 Độ', en: 'Sub-Zero Peaks', stdHP: 165, dps: 40, ground: '#cfdce6', ground2: '#b9cad8', deco: '#9fb6c8', wall: '#6e8597',
+  { name: 'Núi Băng 0 Độ', en: 'Sub-Zero Peaks', stdHP: 160, dps: 40, ground: '#cfdce6', ground2: '#b9cad8', deco: '#9fb6c8', wall: '#6e8597',
     mobs: [{ name: 'Sói Tuyết', type: 'melee', col: '#e8eef5' }, { name: 'Tinh Linh Băng', type: 'ranged', col: '#7fc7f0', status: 'frost', projCol: '#bfe8ff' }],
     common: 'Lông Tuyết', mini: 'wolf', apex: 'glaciavern', meal: 'Trà Tuyết Sơn' },
-  { name: 'Núi Lửa Hoang Tàn', en: 'Scorched Caldera', stdHP: 205, dps: 50, ground: '#3a2a26', ground2: '#2c201d', deco: '#4b3530', wall: '#1a1110',
+  { name: 'Núi Lửa Hoang Tàn', en: 'Scorched Caldera', stdHP: 195, dps: 50, ground: '#3a2a26', ground2: '#2c201d', deco: '#4b3530', wall: '#1a1110',
     mobs: [{ name: 'Thằn Lằn Nham', type: 'melee', col: '#c4512b' }, { name: 'Ốc Lửa', type: 'ranged', col: '#e08a3a', status: 'burn', projCol: '#ff8a2e' }],
     common: 'Đá Bazan Vụn', mini: 'turtle', apex: 'ignis', meal: 'Hầm Lưu Huỳnh' },
-  { name: 'Đại Dương Đêm Đen', en: 'Abyssal Ocean', stdHP: 250, dps: 60, ground: '#0f2433', ground2: '#0b1c29', deco: '#163648', wall: '#040b11',
+  { name: 'Đại Dương Đêm Đen', en: 'Abyssal Ocean', stdHP: 235, dps: 60, ground: '#0f2433', ground2: '#0b1c29', deco: '#163648', wall: '#040b11',
     mobs: [{ name: 'Cá Răng Kiếm', type: 'melee', col: '#3e8fa8' }, { name: 'Sứa Điện', type: 'ranged', col: '#9a7bff', status: 'para', projCol: '#c9b6ff' }],
     common: 'Vảy Biển Đêm', mini: 'eel', apex: 'thalassor', meal: 'Gỏi Hải Quang' },
 ];
@@ -27,10 +27,10 @@ MAPS.forEach((m, i) => { m.idx = i; m.stdDEF = 15 * i; });
 
 // ---------- vũ khí ----------
 const WEAPONS = {
-  gs: { name: 'Đại Kiếm', type: 0, atk: [22, 30, 40, 50, 62, 75], desc: 'Chém 1,0 · giữ chuột để nạp 3 cấp (1,6 / 2,4 / 3,4)' },
-  db: { name: 'Song Đao', type: 0, atk: [20, 27, 36, 45, 56, 68], desc: 'Combo 4 nhịp × 0,45, chém liên hoàn cực nhanh' },
-  hm: { name: 'Búa Chiến', type: 1, atk: [22, 30, 40, 50, 62, 75], desc: 'Đập 1,1 · nạp 3 cấp (1,5 / 2,2 / 3,0), cấp 3 đập tròn · gây KO đầu' },
-  bw: { name: 'Nỏ Nặng', type: 2, atk: [18, 24, 32, 40, 50, 60], desc: 'Giữ chuột bắn 6 phát/giây × 0,5, đạn mang nguyên tố của vũ khí' },
+  gs: { name: 'Đại Kiếm', type: 0, atk: [22, 30, 40, 50, 62, 75], desc: 'Chém 1,0 · giữ chuột để nạp 3 cấp (1,8 / 2,8 / 4,2)' },
+  db: { name: 'Song Đao', type: 0, atk: [20, 27, 36, 45, 56, 68], desc: 'Combo 4 nhịp × 0,4, chém liên hoàn cực nhanh' },
+  hm: { name: 'Búa Chiến', type: 1, atk: [22, 30, 40, 50, 62, 75], desc: 'Đập 1,1 · nạp 3 cấp (1,7 / 2,6 / 3,8), cấp 3 đập tròn · gây KO đầu' },
+  bw: { name: 'Nỏ Nặng', type: 2, atk: [18, 24, 32, 40, 50, 60], desc: 'Giữ chuột bắn 6 phát/giây × 0,46, đạn mang nguyên tố của vũ khí' },
 };
 const TIER_ELEM = [null, 'poison', null, 'ice', 'fire', 'thunder'];
 const TIER_NAMES = ['Sơ Khai', 'Thảo Mộc', 'Huyền Thiết', 'Vĩnh Hàn', 'Viêm Ngục', 'Thâm Hải'];

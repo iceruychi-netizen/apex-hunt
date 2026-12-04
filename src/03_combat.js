@@ -1,7 +1,6 @@
 // =====================================================================
 //  COMBAT: thế giới, người chơi, vũ khí, hitbox, đạn, vùng, chướng ngại, quái thường, FX
 // =====================================================================
-const DEBUG = { dmgMul: 1, hitbox: false, god: false };
 const W = { time: 0, decals: [], hitboxes: [], projs: [], pprojs: [], zones: [], obstacles: [], mobs: [], pickups: [], fx: [], texts: [], boss: null };
 let P = null;
 let hitStop = 0;
@@ -58,7 +57,6 @@ function applyHitToPlayer(pct, o = {}) {
   const st = p.st;
   const defdu = Math.max(-50, st.def - W.map.stdDEF);
   let dmg = (W.map.stdHP * pct) / 100 * (100 / (100 + defdu)) * (o.enraged ? 1.15 : 1) * st.dmgTaken * (st.resHe && HE_KEYS[W.map.idx] === st.resHe ? 1 - st.resVal : 1);
-  if (DEBUG.god) dmg = 0;
   if (dmg > 0) {
     p.hp -= dmg; p.hurtFlash = 10;
     floatText(p.x, p.y, '-' + Math.round(dmg), '#ff6b6b', pct >= 25 ? 20 : 15, 2);
@@ -66,7 +64,7 @@ function applyHitToPlayer(pct, o = {}) {
     if (!o.tick) p.inv = 12;
   }
   if (o.status) addStatus(o.status, o.dur, o.frost);
-  if (o.knock && !DEBUG.god && !(o.tier === 1 && st.noKnockT1)) {
+  if (o.knock && !(o.tier === 1 && st.noKnockT1)) {
     const a = o.knockDir != null ? o.knockDir : angTo(o.fx != null ? o.fx : p.x, o.fy != null ? o.fy : p.y - 1, p.x, p.y);
     const heavy = pct >= 12 || o.stun;
     const kd = heavy ? o.knock : Math.min(o.knock, 0.5);
@@ -92,8 +90,9 @@ function addStatus(kind, dur, frost) {
     case 'frost': S.frost = Math.min(100, S.frost + (frost || 30)); break;
   }
 }
-function hurtRaw(p, amount, col) { if (DEBUG.god) return; p.hp -= amount; floatText(p.x, p.y, '-' + Math.round(amount), col, 13, 2); if (p.hp <= 0) { p.hp = 0; playerDie(); } }
+function hurtRaw(p, amount, col) { p.hp -= amount; floatText(p.x, p.y, '-' + Math.round(amount), col, 13, 2); if (p.hp <= 0) { p.hp = 0; playerDie(); } }
 
+const DASH_CD = 24; // nghỉ giữa hai lần lướt (khung) — né lớn đã có Đu Dây
 function updatePlayer(p) {
   if (p.dead) return;
   const st = p.st, S = p.status;
@@ -118,9 +117,10 @@ function updatePlayer(p) {
   const locked = p.stun > 0 || S.para > 0;
 
   // dash
-  const dashKey = keyP('Space') || keyP('ShiftLeft') || keyP('ShiftRight') || input.rpressed;
+  const dashKey = keyP('Space') || keyP('ShiftLeft') || keyP('ShiftRight');
+  if (p.dashCd > 0) p.dashCd--;
   const canDashState = p.state === 'free' || p.state === 'charge' || (p.state === 'atk' && p.atk && p.atkT >= (p.atk.cancel || 999));
-  if (dashKey && !locked && p.dashT < 0 && p.drinkT <= 0 && canDashState) {
+  if (dashKey && !locked && p.dashT < 0 && !(p.dashCd > 0) && p.drinkT <= 0 && canDashState) {
     if (p.stam >= st.dashCost) {
       p.stam -= st.dashCost; p.dashT = 0; p.dashDir = il > 0 ? Math.atan2(iy, ix) : p.face;
       p.state = 'free'; p.atk = null; p.charge = 0;
@@ -134,7 +134,7 @@ function updatePlayer(p) {
     const sp = 4 / (18 / 60);
     mvx = Math.cos(p.dashDir) * sp; mvy = Math.sin(p.dashDir) * sp;
     if (p.dashT % 3 === 0) W.fx.push({ k: 'ghost', x: p.x, y: p.y, t: 0, life: 12 });
-    if (p.dashT >= 18) p.dashT = -1;
+    if (p.dashT >= 18) { p.dashT = -1; p.dashCd = DASH_CD; }
     p.vx = mvx; p.vy = mvy;
   } else {
     let sp = 5.5 * p.slow;
@@ -185,11 +185,11 @@ function weaponUpdate(p) {
         const lvl = c < 12 ? 0 : c >= 90 ? 3 : c >= 60 ? 2 : c >= 30 ? 1 : 0;
         const isTap = c < 12;
         if (w === 'gs') {
-          const mv = [1.0, 1.6, 2.4, 3.4][lvl];
+          const mv = [1.0, 1.8, 2.8, 4.2][lvl];
           const su = Math.round((isTap ? 10 : 8) * slow);
           startAtk(p, { total: Math.round((isTap ? 30 : 36) * slow), cancel: Math.round(22 * slow), lockAt: su, hits: [{ at: su, mv, shape: () => cone(p.x, p.y, p.face, 110 * DEG, 2.6 + lvl * 0.15) }], big: lvl >= 2, fx: 'gs', lvl });
         } else {
-          const mv = [1.1, 1.5, 2.2, 3.0][lvl];
+          const mv = [1.1, 1.7, 2.6, 3.8][lvl];
           const su = Math.round((isTap ? 12 : 9) * slow);
           const shapeFn = lvl === 3 ? () => circ(p.x + Math.cos(p.face) * 1.0, p.y + Math.sin(p.face) * 1.0, 2.5) : () => cone(p.x, p.y, p.face, 100 * DEG, 2.4);
           startAtk(p, { total: Math.round((isTap ? 32 : 38) * slow), cancel: Math.round(24 * slow), lockAt: su, hits: [{ at: su, mv, shape: shapeFn }], big: lvl >= 2, fx: 'hm', lvl });
@@ -201,7 +201,7 @@ function weaponUpdate(p) {
     const want = input.mpressed || (input.mdown && p.state === 'free');
     if (want && (p.state === 'free' || (p.state === 'atk' && p.atk && p.atk.combo && p.atkT >= 8))) {
       const su = Math.round(5 * slow);
-      startAtk(p, { total: Math.round(12 * slow), cancel: Math.round(6 * slow), lockAt: su, combo: true, moveMul: 0.5, fx: 'db', side: p.combo % 2 ? 1 : -1, hits: [{ at: su, mv: 0.45, shape: () => cone(p.x, p.y, p.face, 90 * DEG, 2.1) }] });
+      startAtk(p, { total: Math.round(12 * slow), cancel: Math.round(6 * slow), lockAt: su, combo: true, moveMul: 0.5, fx: 'db', side: p.combo % 2 ? 1 : -1, hits: [{ at: su, mv: 0.4, shape: () => cone(p.x, p.y, p.face, 90 * DEG, 2.1) }] });
       p.combo = (p.combo + 1) % 4; p.comboT = 30;
     }
     if (keyP('KeyE') && (p.state === 'free' || p.state === 'atk') && p.energy < 40) floatText(p.x, p.y, 'Thiếu năng lượng', '#7fd8ff', 13, 2.4);
@@ -215,7 +215,7 @@ function weaponUpdate(p) {
       p.fireT--;
       if (p.fireT <= 0) {
         p.fireT = Math.round(10 * slow); p.firing = 12;
-        firePlayerProj(p, 0.5, false);
+        firePlayerProj(p, 0.46, false);
       }
     } else p.fireT = Math.min(p.fireT, 0);
     if (keyP('KeyE') && p.state === 'free' && (p.skillCd > 0 || p.energy < 35)) floatText(p.x, p.y, p.skillCd > 0 ? 'Đang hồi chiêu' : 'Thiếu năng lượng', '#7fd8ff', 13, 2.4);
@@ -298,8 +298,8 @@ function makeMob(mapIdx, kindIdx, elite, x, y, depth) {
 function damageMob(m, mv, type) {
   const st = P.st;
   const crit = Math.random() < st.crit;
-  let d = st.atk * mv * (crit ? 1.25 : 1) * consumePerfect() * DEBUG.dmgMul;
-  if (st.elem) d += st.elemVal * mv * DEBUG.dmgMul;
+  let d = st.atk * mv * (crit ? 1.25 : 1) * consumePerfect();
+  if (st.elem) d += st.elemVal * mv;
   m.hp -= d; m.flash = 6;
   const a = angTo(P.x, P.y, m.x, m.y); m.kb = { x: Math.cos(a) * 6, y: Math.sin(a) * 6, t: 5 };
   floatText(m.x, m.y, Math.round(d) + (crit ? '!' : ''), crit ? '#ffd34a' : '#fff', 14, 1.2);

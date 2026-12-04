@@ -258,7 +258,7 @@ function drawMob3D(m, fn) {
   xformBuilder(MOB_B, [m.x, m.y, z + hover], v3.mul(fr.F, sc), v3.mul(fr.S, sc), v3.mul(fr.U, sc));
   let alpha = 1; if (d.stealth && !m.reveal && m.st === 'move' && dist(m.x, m.y, P.x, P.y) > 4) alpha = 0.18;
   const fl = m.flash ? 0.55 : 0, el = m.elite ? 0.12 + 0.06 * Math.sin(W.time * 0.1) : 0;
-  glRender(MOB_B, { alpha, bias: 0.002, inf: Math.max(0.014, 1.6 / cam.S), tintAdd: [fl + el, fl + el * 0.8, fl * 0.9], tint: [1, 1, 1] });
+  glRender(MOB_B, { alpha, bias: 0.002, inf: Math.max(0.014, 1.6 / cam.S), tintAdd: [fl + el, fl + el * 0.8, fl * 0.9], tint: [1, 1, 1], punch: 0.18, gloss: 0.25, pulse: 0.6, rim2: MOB_RIM[GFX.T ? GFX.T.id : 'forest'] });
   const [sx, sy] = W2S(m.x, m.y, z), u = cam.S;
   if (m.elite) { const [ex, ey] = W2S(m.x, m.y); ctx.strokeStyle = '#ffd34a'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.ellipse(ex, ey, m.r * u * 1.25, m.r * u * K * 1.25, W.time * 0.02, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
   if (m.armor > 0 && d.shell) text('◆', sx, sy - m.r * u * 1.8, { size: 12, color: '#bfe6ff', align: 'center' });

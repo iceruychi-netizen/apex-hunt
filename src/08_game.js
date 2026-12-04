@@ -17,7 +17,7 @@ function makeDeco() {
   const m = W.map; const n = Math.round(W.aw * W.ah * 0.08);
   for (let i = 0; i < n; i++) W.deco.push({ x: rand(-W.aw / 2, W.aw / 2), y: rand(-W.ah / 2, W.ah / 2), r: rand(0.2, 0.9), col: Math.random() < 0.5 ? m.ground2 : m.deco });
 }
-function startRun(mapIdx, jump) {
+function startRun(mapIdx) {
   const meal = SAVE.meal;
   if (meal != null) { const M = MEALS[meal]; const k = MAPS[M.map].common; if ((SAVE.mats[k] || 0) >= 2) { SAVE.mats[k] -= 2; } else SAVE.meal = null; }
   RUN = { map: mapIdx, stage: 1, talents: [], meal: SAVE.meal, mats: {}, picked: {} };
@@ -25,7 +25,6 @@ function startRun(mapIdx, jump) {
   const st = buildStats(SAVE, [], RUN.meal);
   P = makePlayer(st);
   SCENE = 'game'; PAUSED = false; hideUI();
-  if (jump === 'mini') { RUN.stage = 10; } else if (jump === 'apex') { RUN.stage = 20; } else if (typeof jump === 'number') { RUN.stage = clamp(Math.round(jump), 1, 20); }
   loadStage(RUN.stage);
 }
 function refreshStats() {
@@ -39,9 +38,9 @@ function loadStage(n) {
   resetWorld(); W.map = m; W.runMats = RUN.mats; W.stage = n;
   const kind = n === 10 ? 'mini' : n === 20 ? 'apex' : 'room'; W.kind = kind;
   const deep = n >= 11;
-  if (kind === 'apex') { W.aw = 40; W.ah = 30; cam.viewW = 27; }
-  else if (kind === 'mini') { const big = m.mini === 'centipede' || m.mini === 'eel'; W.aw = big ? 30 : 24; W.ah = big ? 22 : 18; cam.viewW = big ? 23 : 20; }
-  else { W.aw = deep ? 26 : 24; W.ah = deep ? 20 : 18; cam.viewW = 18.5; }
+  if (kind === 'apex') { W.aw = 40; W.ah = 30; cam.viewW = 30; }
+  else if (kind === 'mini') { const big = m.mini === 'centipede' || m.mini === 'eel'; W.aw = big ? 30 : 24; W.ah = big ? 22 : 18; cam.viewW = big ? 27 : 24; }
+  else { W.aw = deep ? 26 : 24; W.ah = deep ? 20 : 18; cam.viewW = 24; } // góc nhìn rộng: thấy gần trọn phòng, cùng tỉ lệ với trại
   makeDeco();
   P.x = 0; P.y = W.ah / 2 - 2; P.vx = P.vy = 0; P.state = 'free'; P.atk = null; P.dashT = -1; P.kb = null; P.stun = 0; P.status.reverse = 0; P.status.para = 0;
   if (m.idx === 4) W.dark = (deep && kind === 'room' ? 4.5 : 7) + P.st.vision;
@@ -66,7 +65,7 @@ function freeSpot(minFromPlayer = 7) {
   return { x: 0, y: -W.ah / 2 + 2 };
 }
 function setupRoom(mi, n, deep) {
-  const total = Math.min(10, 3 + Math.floor(n / 2));
+  const total = Math.min(8, 3 + Math.floor(n / 2));
   const w1 = n >= 5 ? Math.ceil(total * 0.55) : total;
   W.waves = [w1, total - w1].filter((x) => x > 0);
   W.pending = total;
@@ -162,7 +161,7 @@ function updateCamera() {
   const hw = VW / 2 / cam.S, hh = VH / 2 / (cam.S * K);
   const bx = Math.max(0, W.aw / 2 - hw + 3), by = Math.max(0, W.ah / 2 - hh + 4);
   tx = clamp(tx, -bx, bx); ty = clamp(ty, -by - 1, Math.max(-by - 1, by - 2));
-  if (cam.airZ > 0.2) { const bb = W.boss; tx = lerp(tx, (tx + bb.x) / 2, Math.min(1, cam.airZ / 4)); ty = lerp(ty, (ty + bb.y) / 2, Math.min(1, cam.airZ / 4)) - cam.airZ * 0.75; }
+  if (cam.airZ > 0.2 && W.boss) { const bb = W.boss; tx = lerp(tx, (tx + bb.x) / 2, Math.min(1, cam.airZ / 4)); ty = lerp(ty, (ty + bb.y) / 2, Math.min(1, cam.airZ / 4)) - cam.airZ * 0.75; }
   cam.x = lerp(cam.x, tx, 0.12); cam.y = lerp(cam.y, ty, 0.12);
   if (cam.shake > 0) { cam.sx = rand(-1, 1) * cam.shake; cam.sy = rand(-1, 1) * cam.shake; cam.shake *= 0.85; if (cam.shake < 0.3) cam.shake = 0; } else { cam.sx = cam.sy = 0; }
   cam.sx += cam.kx; cam.sy += cam.ky; cam.kx *= -0.55; cam.ky *= -0.55; if (Math.abs(cam.kx) < 0.2) cam.kx = 0; if (Math.abs(cam.ky) < 0.2) cam.ky = 0;
@@ -170,7 +169,6 @@ function updateCamera() {
 function tick() {
   if (SCENE === 'game') {
     if (keyP('Escape')) { if (PAUSED) { if (UI.kind === 'pause') resume(); } else if (!P.dead && !UI.modal) pause(); }
-    if (keyP('KeyH')) DEBUG.hitbox = !DEBUG.hitbox;
     if (!PAUSED) {
       if (hitStop > 0) { hitStop--; }
       else {
@@ -204,55 +202,6 @@ function hideUI() { UI.el.innerHTML = ''; UI.el.style.display = 'none'; UI.modal
 function showUI(html, modal = true, kind = '') { UI.el.innerHTML = html; UI.el.style.display = 'flex'; UI.modal = modal; UI.kind = kind; }
 function matCount(k) { return SAVE.mats[k] || 0; }
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
-function showLobbyOld() {
-  SCENE = 'lobby'; RUN = null; PAUSED = false;
-  const eq = SAVE.equip;
-  const maps = MAPS.map((m, i) => {
-    const open = i < SAVE.unlocked;
-    const mini = BOSSDEF[m.mini], apex = BOSSDEF[m.apex];
-    return `<div class="card ${open ? '' : 'locked'}">
-      <div class="ct">${i + 1}. ${m.name}</div>
-      <div class="cs">Mini-Boss: ${mini.name} · Đại Boss: ${apex.name}</div>
-      ${open ? `<div class="row"><button class="pri" onclick="startRun(${i})">Đi săn 20 màn</button><button onclick="startRun(${i},'mini')">Vào Mini-Boss</button><button onclick="startRun(${i},'apex')">Vào Đại Boss</button></div>` : '<div class="cs">🔒 Hạ Đại Boss map trước để mở</div>'}
-    </div>`;
-  }).join('');
-  const wsel = Object.entries(WEAPONS).map(([k, w]) => `<option value="${k}" ${eq.weapon === k ? 'selected' : ''}>${w.name} (${DMG_TYPES[w.type]})</option>`).join('');
-  const tsel = SAVE.owned[eq.weapon].map((t) => `<option value="${t}" ${eq.tier[eq.weapon] === t ? 'selected' : ''}>Bậc ${t} · ${TIER_NAMES[t]} · ATK ${WEAPONS[eq.weapon].atk[t]}${TIER_ELEM[t] ? ' · ' + EL_NAMES[TIER_ELEM[t]] : ''}</option>`).join('');
-  const asel = SAVE.owned.armor.map((t) => `<option value="${t}" ${eq.armor === t ? 'selected' : ''}>${ARMORS[t].name} · DEF ${ARMORS[t].def} · ${ARMORS[t].skill}</option>`).join('');
-  const forge = [];
-  for (const k of [...Object.keys(WEAPONS), 'armor']) {
-    const own = SAVE.owned[k]; const next = Math.max(...own) + 1; if (next > 5) continue;
-    const rec = recipeFor(next); const ok = rec.every(([m, n]) => matCount(m) >= n);
-    const nm = k === 'armor' ? ARMORS[next].name : `${WEAPONS[k].name} ${TIER_NAMES[next]}`;
-    forge.push(`<div class="frow"><div><b>${nm}</b> <span class="cs">(bậc ${next})</span><div class="cs">${rec.map(([m, n]) => `<span class="${matCount(m) >= n ? 'ok' : 'no'}">${m} ${matCount(m)}/${n}</span>`).join(' · ')}</div></div><button ${ok ? '' : 'disabled'} onclick="craft('${k}',${next})">Rèn</button></div>`);
-  }
-  const meals = MEALS.map((m, i) => { const have = matCount(MAPS[m.map].common); return `<label class="meal ${have >= 2 ? '' : 'dim'}"><input type="radio" name="meal" ${SAVE.meal === i ? 'checked' : ''} ${have >= 2 ? '' : 'disabled'} onchange="pickMeal(${i})"> <b>${m.name}</b> — ${m.desc} <span class="cs">(2 ${MAPS[m.map].common}, có ${have})</span></label>`; }).join('');
-  const mats = Object.entries(SAVE.mats).filter(([, v]) => v > 0).map(([k, v]) => `<span class="mat">${esc(k)} ×${v}</span>`).join('') || '<span class="cs">Chưa có nguyên liệu. Đi săn để kiếm!</span>';
-  showUI(`<div class="lobby">
-    <div class="hdr"><div><div class="title">SẢNH THỢ SĂN</div><div class="cs">Prototype GDD · Top-down Action Roguelike × Monster Hunter</div></div>
-      <div class="dbg">
-        <label><input type="checkbox" ${DEBUG.dmgMul > 1 ? 'checked' : ''} onchange="DEBUG.dmgMul=this.checked?3:1"> Sát thương ×3</label>
-        <label><input type="checkbox" ${DEBUG.god ? 'checked' : ''} onchange="DEBUG.god=this.checked"> Bất tử</label>
-        <label><input type="checkbox" ${DEBUG.hitbox ? 'checked' : ''} onchange="DEBUG.hitbox=this.checked"> Hitbox (H)</label>
-        <label><input type="checkbox" ${UI.colorblind ? 'checked' : ''} onchange="UI.colorblind=this.checked"> Hoa văn mù màu</label>
-        <button onclick="dbgUnlock()">Mở mọi map</button><button onclick="dbgMats()">+5 mỗi nguyên liệu</button><button onclick="dbgReset()">Xóa dữ liệu</button>
-      </div></div>
-    <div class="cols">
-      <div class="col"><h3>Đi săn</h3>${maps}</div>
-      <div class="col"><h3>Trang bị</h3>
-        <div class="fld">Vũ khí <select onchange="setWeapon(this.value)">${wsel}</select></div>
-        <div class="fld">Bậc <select onchange="setTier(+this.value)">${tsel}</select></div>
-        <div class="cs">${WEAPONS[eq.weapon].desc}</div>
-        <div class="fld">Giáp <select onchange="setArmor(+this.value)">${asel}</select></div>
-        <h3>Lò rèn</h3>${forge.join('') || '<div class="cs">Đã rèn tối đa.</div>'}
-      </div>
-      <div class="col"><h3>Bếp (1 món cho chuyến tới)</h3>${meals}
-        <label class="meal"><input type="radio" name="meal" ${SAVE.meal == null ? 'checked' : ''} onchange="pickMeal(null)"> Không ăn</label>
-        <h3>Kho nguyên liệu</h3><div class="mats">${mats}</div>
-        <h3>Điều khiển</h3><div class="cs">WASD di chuyển · Chuột ngắm · Bấm/giữ chuột trái đánh & nạp · Space / Shift / chuột phải lướt (bất tử f2–13) · E kỹ năng vũ khí · Q uống thuốc · H hiện hitbox · Esc tạm dừng</div>
-      </div>
-    </div></div>`, false);
-}
 function setWeapon(k) { SAVE.equip.weapon = k; SAVE.equip.tier[k] = Math.max(...SAVE.owned[k]); persist(); showLobby(); }
 function setTier(t) { SAVE.equip.tier[SAVE.equip.weapon] = t; persist(); showLobby(); }
 function setArmor(t) { SAVE.equip.armor = t; persist(); showLobby(); }
@@ -264,10 +213,8 @@ function craft(k, tier) {
   if (k === 'armor') SAVE.equip.armor = tier; else { SAVE.equip.weapon = k; SAVE.equip.tier[k] = tier; }
   persist(); showLobby();
 }
-function dbgUnlock() { SAVE.unlocked = 5; persist(); showLobby(); }
-function dbgMats() { for (let i = 0; i < 5; i++) { for (const m of [...RECIPE_MATS[i], MINI_MATS[i], MAPS[i].common]) SAVE.mats[m] = (SAVE.mats[m] || 0) + 5 + (m === MAPS[i].common ? 5 : 0); } persist(); showLobby(); }
-function dbgReset() { if (!confirmReset()) return; SAVE = defaultSave(); persist(); showLobby(); }
-let resetArmed = 0; function confirmReset() { const now = Date.now(); if (now - resetArmed < 3000) return true; resetArmed = now; const b = [...document.querySelectorAll('.dbg button')].find((x) => x.textContent.includes('Xóa')); if (b) b.textContent = 'Bấm lần nữa để xóa'; return false; }
+function resetSave() { if (!confirmReset()) return; SAVE = defaultSave(); persist(); showLobby(); }
+let resetArmed = 0; function confirmReset() { const now = Date.now(); if (now - resetArmed < 3000) return true; resetArmed = now; const b = document.querySelector('button.reset'); if (b) b.textContent = 'Bấm lần nữa để xóa'; return false; }
 
 function showTalents(after) {
   PAUSED = true;
@@ -305,14 +252,13 @@ function showDeath() {
   PAUSED = true;
   showUI(`<div class="modal"><div class="title">THẤT BẠI</div><div class="cs">Ngã ở màn ${RUN.stage}/20. Giữ lại 50% nguyên liệu quái thường, mất nguyên liệu Boss của chuyến này.</div>
     <div class="mats">${Object.entries(kept).map(([m, n]) => `<span class="mat">${esc(m)} ×${n}</span>`).join('') || '<span class="cs">Không có</span>'}</div>
-    <div class="row"><button class="pri" onclick="retryStage()">Thử lại màn này (debug)</button><button onclick="hideUI();showLobby()">Về sảnh</button></div></div>`);
+    <div class="row"><button class="pri" onclick="hideUI();showLobby()">Về sảnh</button></div></div>`);
 }
-function retryStage() { P = makePlayer(buildStats(SAVE, RUN.talents, RUN.meal)); hideUI(); PAUSED = false; loadStage(RUN.stage); }
 function pause() {
   PAUSED = true;
   showUI(`<div class="modal"><div class="title">TẠM DỪNG</div>
     <div class="row"><button class="pri" onclick="resume()">Tiếp tục</button><button onclick="abandon()">Bỏ chuyến, về sảnh</button></div>
-    <div class="dbg" style="margin-top:12px"><label><input type="checkbox" ${DEBUG.dmgMul > 1 ? 'checked' : ''} onchange="DEBUG.dmgMul=this.checked?3:1"> Sát thương ×3</label><label><input type="checkbox" ${DEBUG.god ? 'checked' : ''} onchange="DEBUG.god=this.checked"> Bất tử</label><label><input type="checkbox" ${DEBUG.hitbox ? 'checked' : ''} onchange="DEBUG.hitbox=this.checked"> Hitbox</label><label><input type="checkbox" ${UI.colorblind ? 'checked' : ''} onchange="UI.colorblind=this.checked"> Hoa văn mù màu</label></div></div>`, true, 'pause');
+    <div class="opts" style="margin-top:12px"><label><input type="checkbox" ${UI.colorblind ? 'checked' : ''} onchange="UI.colorblind=this.checked"> Hoa văn mù màu</label></div></div>`, true, 'pause');
 }
 function resume() { hideUI(); PAUSED = false; }
 function abandon() { hideUI(); showDeath(); }

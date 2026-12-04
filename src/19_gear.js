@@ -26,7 +26,7 @@ const A_SKILL = {
   thuy: ['Miễn Tê liệt, nhìn trong tối +3 m', '+1 bình thuốc'],
 };
 function nodeRecipe(he, lv) {
-  if (!he) return lv === 1 ? [[MAPS[0].common, 5], [MINI_MATS[0], 1]] : [];
+  if (!he) { if (lv !== 1) return []; let bi = 0, bs = -1; for (let i = 0; i < MAPS.length; i++) { const sc = (matCount(MINI_MATS[i]) >= 1 ? 100 : 0) + Math.min(5, matCount(MAPS[i].common)); if (sc > bs) { bs = sc; bi = i; } } return [[MAPS[bi].common, 5], [MINI_MATS[bi], 1]]; }
   const i = HE[he].map;
   if (lv === 1) return [[MAPS[i].common, 6], [MINI_MATS[i], 1]];
   if (lv === 2) return [[MAPS[i].common, 8], [BOSS_COMMON[i], 2], [RECIPE_MATS[i][1], 1]];
@@ -142,7 +142,6 @@ function craftNode(kind, id) {
   if (typeof SFX !== 'undefined') SFX.chest();
 }
 function equipNode(kind, id, quiet) { if (kind === 'armor') SAVE.equip.an = id; else { SAVE.equip.wn[kind] = id; SAVE.equip.weapon = kind; } persist(); showLobby(); }
-dbgMats = function () { for (let i = 0; i < 5; i++) for (const m of [...RECIPE_MATS[i], MINI_MATS[i], MAPS[i].common, BOSS_COMMON[i], GEMS[i]]) SAVE.mats[m] = (SAVE.mats[m] || 0) + (m === MAPS[i].common ? 12 : 5); persist(); showLobby(); };
 // thông tin hệ ở tab Đi săn
 const _hubHuntG = hubHunt;
 hubHunt = function () {

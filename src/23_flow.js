@@ -11,11 +11,10 @@ function diffMap(idx, rank) { const m = Object.create(MAPS[idx]); if (rank != nu
 function mixHex(a, b, t) { const A = hexRgb(a), B = hexRgb(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
 
 // ---------------- chuyến săn ----------------
-startRun = function (mapIdx, jump, opt = {}) {
-  const fixed = typeof mapIdx === 'number';
-  const A = fixed ? mapIdx : randi(0, MAPS.length - 1);
-  const B = opt.mapB != null ? opt.mapB : fixed ? mapIdx : pick(MAPS.map((_, i) => i).filter((i) => i !== A));
-  const rank = opt.rank != null ? opt.rank : fixed ? mapIdx : 0;
+startRun = function (opt = {}) {
+  const A = randi(0, MAPS.length - 1);
+  const B = pick(MAPS.map((_, i) => i).filter((i) => i !== A));
+  const rank = opt.rank || 0;
   const meal = SAVE.meal;
   if (meal != null) { const M = MEALS[meal]; const k = MAPS[M.map].common; if ((SAVE.mats[k] || 0) >= 2) SAVE.mats[k] -= 2; else SAVE.meal = null; }
   const extra = SAVE.extraPot || 0; SAVE.extraPot = 0;
@@ -23,7 +22,6 @@ startRun = function (mapIdx, jump, opt = {}) {
   SAVE.meal = null; persist();
   P = makePlayer(buildStats(SAVE, [], RUN.meal)); P.potions += extra; P.st.potions += extra;
   SCENE = 'game'; PAUSED = false; hideUI(); HUBW.panel = null;
-  if (jump === 'mini') RUN.stage = 10; else if (jump === 'apex') RUN.stage = 20; else if (typeof jump === 'number') RUN.stage = clamp(Math.round(jump), 1, 20);
   loadStage(RUN.stage);
 };
 const _loadStageF = loadStage;
@@ -70,10 +68,10 @@ showResults = function () {
   const b = W.boss, k = RUN.map, def = b.def;
   const rewards = {};
   const add = (m, n = 1) => { rewards[m] = (rewards[m] || 0) + n; };
-  const brkParts = b.parts.filter((p) => p.brk);
-  const roll = () => { const r = Math.random(); if (r < 0.6) add(BOSS_COMMON[k]); else if (r < 0.9) add(pick(brkParts).mat); else add(GEMS[k]); };
+  const brkParts = b.parts.filter((p) => p.brk && p.mat);
+  const roll = () => { const r = Math.random(); if (r < 0.6 || !brkParts.length) add(BOSS_COMMON[k]); else if (r < 0.9) add(pick(brkParts).mat); else add(GEMS[k]); };
   for (let i = 0; i < 3; i++) roll();
-  for (const p of b.parts) if (p.broken) { add(p.mat); roll(); }
+  for (const p of b.parts) if (p.broken) { if (p.mat) add(p.mat); roll(); }
   addMats(SAVE.mats, RUN.mats); addMats(SAVE.mats, rewards);
   SAVE.kills[def.en] = (SAVE.kills[def.en] || 0) + 1;
   const R = RUN.rank != null ? RUN.rank : k; let unlock = '';
@@ -96,7 +94,7 @@ showDeath = function () {
   PAUSED = true;
   showUI(`<div class="modal"><div class="title">THẤT BẠI</div><div class="cs">Ngã ở màn ${RUN.stage}/20 · ${MAPS[RUN.map].name}. Giữ lại 50% nguyên liệu quái thường, mất nguyên liệu Boss của chuyến này.</div>
     <div class="mats">${Object.entries(kept).map(([m, n]) => `<span class="mat">${esc(m)} ×${n}</span>`).join('') || '<span class="cs">Không có</span>'}</div>
-    <div class="row"><button class="pri big" onclick="hideUI();enterHub()">Về trại</button><button onclick="retryStage()">Thử lại màn này (thử nghiệm)</button></div></div>`);
+    <div class="row"><button class="pri big" onclick="hideUI();enterHub()">Về trại</button></div></div>`);
 };
 const _pauseF = pause;
 pause = function () {
@@ -144,7 +142,7 @@ const HUB_ST = [
 const HUB_LANTERNS = [[-5.4, -4.4], [5.4, -4.4], [-5.4, 7.0], [5.4, 7.0]];
 function smithStats() {
   const S = JSON.parse(JSON.stringify(SAVE)); gearMigrate(S);
-  S.equip.weapon = 'hm'; S.equip.wn = Object.assign({}, S.equip.wn, { hm: 'hoa2' }); S.equip.an = 'tho2';
+  S.equip.weapon = 'hm'; S.equip.wn = Object.assign({}, S.equip.wn, { hm: 'hoa2' }); S.equip.an = 'g2';
   return buildStats(S, [], null);
 }
 function enterHub() {
@@ -182,7 +180,7 @@ function enterHub() {
   for (const [x, y] of HUB_LANTERNS) ob({ kind: 'lantern', x, y, r: 0.22 });
   ob({ kind: 'tent', x: -12.2, y: -8.8, r: 1.8, c: '#6a4e34' });
   ob({ kind: 'tent', x: 12.4, y: -8.6, r: 1.8, c: '#5a4a3e' });
-  HUBW.smith = makePlayer(smithStats()); HUBW.smith.x = -8.9; HUBW.smith.y = -0.5; HUBW.smith.face = angTo(-8.9, -0.5, -7.6, -1.0);
+  HUBW.smith = makePlayer(smithStats()); HUBW.smith.look = 'smith'; HUBW.smith.x = -8.9; HUBW.smith.y = -0.5; HUBW.smith.face = angTo(-8.9, -0.5, -7.6, -1.0);
   W.intro = { title: 'Trại Săn', sub: 'Chuẩn bị ở thợ rèn và bếp, rồi bước qua Cổng Săn', t: 0 };
   cam.x = P.x; cam.y = P.y;
   musicUpdate(true);
@@ -515,7 +513,7 @@ drawLightRays = function () {
   const f = 0.92 + 0.08 * Math.sin(W.time * 0.2);
   const holes = [{ x: P.x, y: P.y, r: 3.4, a: 0.6 }, { x: 0, y: 2, r: 8 * f, a: 1 }, { x: -8.6, y: -1.0, r: 5.5 * f }, { x: 9.4, y: -2.0, r: 4.2 }, { x: 0, y: -7.2, r: 7.5, a: 0.95 }, { x: -9.0, y: 5.2, r: 3, a: 0.6 }, { x: 9.6, y: 4.6, r: 3, a: 0.6 }];
   for (const [x, y] of HUB_LANTERNS) holes.push({ x, y, r: 3.6, a: 0.85 });
-  overlayHoles('rgba(8,12,34,0.5)', holes);
+  overlayHoles('rgba(8,12,34,0.4)', holes);
   // dây đèn treo giữa các cột
   const L = HUB_LANTERNS, pairs = [[0, 1], [2, 3], [0, 2], [1, 3]];
   for (const [i, j] of pairs) {
@@ -551,7 +549,6 @@ function drawHubHUD() {
   [['Tấn công', Math.round(st.atk)], ['Phòng thủ', st.def], ['Máu', Math.round(st.maxHp)], ['Thuốc', st.potions + (SAVE.extraPot || 0)]].forEach(([k, v], i) => { const xx = x0 + 14 + i * 78; text(k, xx, y0 + 64, { size: 11, color: '#8a7a62' }); text(String(v), xx, y0 + 81, { size: 15, bold: true, color: '#f1e6d2' }); });
   text('WASD di chuyển · F tương tác · Chuột đánh thử bù nhìn · E kỹ năng · Esc menu', VW - 16, VH - 16, { size: 12, align: 'right', color: 'rgba(255,240,220,0.8)', stroke: '#000' });
   if (W.intro && W.intro.t < 170) { const a = Math.min(1, (170 - W.intro.t) / 30, W.intro.t / 15); ctx.globalAlpha = a; text(W.intro.title, VW / 2, VH * 0.26, { size: 40, align: 'center', bold: true, color: '#ffe8a0', stroke: '#000', sw: 6 }); text(W.intro.sub, VW / 2, VH * 0.26 + 30, { size: 15, align: 'center', color: '#f0e0c0', stroke: '#000', sw: 4 }); ctx.globalAlpha = 1; }
-  if (DEBUG.dmgMul > 1 || DEBUG.god) text(`DEBUG${DEBUG.dmgMul > 1 ? ' · Sát thương ×' + DEBUG.dmgMul : ''}${DEBUG.god ? ' · Bất tử' : ''}`, VW - 16, VH - 34, { size: 12, align: 'right', color: '#ff9a9a', stroke: '#000' });
 }
 
 // ---------------- bảng trạm ----------------
@@ -583,14 +580,10 @@ function hubMenu() {
   showUI(`<div class="modal hmenu"><div class="title">TRẠI SĂN</div>
     <div class="row"><button class="pri" onclick="resume()">Tiếp tục</button><button onclick="hideUI();showTitle()">Về màn hình chính</button></div>
     <div class="row"><button onclick="soundToggle();audioInit&&audioInit();hubMenu()">${SFX.on ? '🔊 Âm thanh: Bật' : '🔇 Âm thanh: Tắt'}</button><button onclick="GL.flat=!GL.flat;store.set('apex_gfx2d',GL.flat);hubMenu()">🎨 Đồ họa: ${GL.flat ? '2D (nhẹ)' : '3D'}</button></div>
-    <div class="dbg" style="margin-top:12px"><b>Thử nghiệm</b>
-      <label><input type="checkbox" ${DEBUG.dmgMul > 1 ? 'checked' : ''} onchange="DEBUG.dmgMul=this.checked?3:1"> Sát thương ×3</label>
-      <label><input type="checkbox" ${DEBUG.god ? 'checked' : ''} onchange="DEBUG.god=this.checked"> Bất tử</label>
-      <label><input type="checkbox" ${DEBUG.hitbox ? 'checked' : ''} onchange="DEBUG.hitbox=this.checked"> Hitbox</label>
+    <div class="opts" style="margin-top:12px">
       <label><input type="checkbox" ${UI.colorblind ? 'checked' : ''} onchange="UI.colorblind=this.checked"> Hoa văn mù màu</label>
-      <button onclick="dbgUnlock()">Mở mọi cấp nguy hiểm</button><button onclick="dbgMats()">+nguyên liệu</button><button onclick="dbgReset()">Xóa dữ liệu</button></div></div>`, true, 'pause');
+      <button class="reset" onclick="resetSave()">Xóa dữ liệu lưu</button></div></div>`, true, 'pause');
 }
-dbgUnlock = function () { SAVE.unlocked = 5; persist(); showLobby(); };
 // ---------------- Cổng Săn ----------------
 function gateHTML() {
   const max = Math.max(1, SAVE.unlocked), R = clamp(HUBW.rank != null ? HUBW.rank : max - 1, 0, max - 1); HUBW.rank = R;
@@ -598,7 +591,6 @@ function gateHTML() {
   const ranks = ROMAN.map((r, i) => { const lock = i >= max; return `<button class="rk ${i === R ? 'on' : ''} ${lock ? 'lock' : ''}" ${lock ? 'disabled' : ''} onclick="HUBW.rank=${i};renderPanel()"><span class="rn">${r}</span><b>${RANK_NAMES[i]}</b><small>${lock ? 'Hạ Đại Boss ở cấp ' + ROMAN[i - 1] + ' để mở' : `Quái mạnh ×${(MAPS[i].dps / 25).toFixed(1)} · máu boss như ${BOSSDEF[APEX_KEYS[i]].name}`}</small></button>`; }).join('');
   const maps = MAPS.map((m, i) => `<div class="gm"><canvas data-map="${i}" width="160" height="76"></canvas><b>${m.name}</b><small>Mini: ${BOSSDEF[m.mini].name}<br>Đại Boss: ${BOSSDEF[m.apex].name}</small><span class="hechip2" style="color:${HE[HE_KEYS[i]].col}">${HE[HE_KEYS[i]].ic} Hệ ${HE[HE_KEYS[i]].name}</span></div>`).join('');
   const he = st.elem && HE[st.elem] ? HE[st.elem] : null;
-  const opts = (sel) => MAPS.map((m, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>${i + 1}. ${m.name}</option>`).join('');
   return `<div class="gate2">
     <div class="groute">
       <div class="gst"><i>?</i><b>Khu săn 1</b><small>ngẫu nhiên</small></div><span class="gar">›</span>
@@ -620,16 +612,13 @@ function gateHTML() {
       </div>
     </div>
     <h3 class="gh">Các khu săn có thể gặp</h3><div class="gmaps">${maps}</div>
-    <details class="gdbg"><summary>Thử nghiệm: chọn khu và màn</summary>
-      <div class="gdrow"><label>Khu 1 <select id="dbgA">${opts(0)}</select></label><label>Khu 2 <select id="dbgB">${opts(1)}</select></label><label>Màn <input id="dbgS" type="number" min="1" max="20" value="1"></label>
-      <button onclick="startRun(+dbgA.value, +dbgS.value, {mapB:+dbgB.value, rank:HUBW.rank})">Vào</button><button onclick="startRun(+dbgA.value,'mini',{mapB:+dbgB.value, rank:HUBW.rank})">Mini-Boss khu 1</button><button onclick="startRun(+dbgB.value,'apex',{mapB:+dbgB.value, rank:HUBW.rank})">Đại Boss khu 2</button></div></details>
   </div>`;
 }
 function gateGo() {
   const R = HUBW.rank || 0;
   const fade = document.createElement('div'); fade.className = 'gfade'; document.body.appendChild(fade);
   try { SFX.portal(); } catch (e) { }
-  setTimeout(() => { startRun(null, undefined, { rank: R }); }, 380);
+  setTimeout(() => { startRun({ rank: R }); }, 380);
   setTimeout(() => fade.remove(), 1100);
 }
 
@@ -653,7 +642,7 @@ function gateGo() {
 .hpt{display:flex;align-items:baseline;gap:10px}.hpt b{font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:28px;color:var(--brass)}.hpt small{color:var(--mute);font-size:13px}.hpi{font-size:24px;align-self:center}
 .hx{min-height:34px;padding:6px 12px;background:#1a120b;border-color:#4a3624}
 .hpb{overflow:auto;padding:16px 20px 20px}
-.hmenu .row{display:flex;gap:8px;justify-content:center;margin-top:12px}.hmenu .dbg{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center;font-size:13px;color:var(--mute)}.hmenu .dbg b{width:100%;color:var(--ink)}
+.hmenu .row{display:flex;gap:8px;justify-content:center;margin-top:12px}.hmenu .opts{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center;align-items:center;font-size:13px;color:var(--mute)}
 .groute{display:flex;align-items:stretch;gap:4px;margin-bottom:16px;flex-wrap:wrap}
 .gst{flex:1;min-width:110px;background:#1b130c;border:1px solid #3a2a1c;border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:1px}
 .gst i{font-style:normal;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:22px;color:#7affe0}.gst b{font-size:13.5px}.gst small{font-size:11px;color:var(--mute)}
@@ -671,7 +660,7 @@ function gateGo() {
 .gmaps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .gm{background:#1b130c;border:1px solid #3a2a1c;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;gap:2px;padding-bottom:8px}.gm canvas{width:100%;height:auto;aspect-ratio:160/76;display:block;margin-bottom:4px}
 .gm b{font-size:13px;padding:0 8px}.gm small{font-size:11px;color:var(--mute);padding:0 8px;line-height:1.4}.hechip2{font-size:11.5px;font-weight:700;padding:0 8px}
-.gdbg{font-size:12.5px;color:var(--mute)}.gdbg summary{cursor:pointer}.gdrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.gdrow input{width:60px;background:#14100c;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px}.gdrow select{flex:none}
+
 .gfade{position:fixed;inset:0;z-index:50;pointer-events:none;background:radial-gradient(circle at 50% 45%,#bffff0,#2aa88a 30%,#020806 70%);animation:gfade 1.1s ease forwards}
 @keyframes gfade{0%{opacity:0}35%{opacity:1}100%{opacity:0}}
 @media (max-width:900px){.gcols{grid-template-columns:1fr}.gmaps{grid-template-columns:repeat(2,minmax(0,1fr))}}

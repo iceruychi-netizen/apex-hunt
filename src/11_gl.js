@@ -40,7 +40,7 @@ function frameDir(F, upHint = [0, 0, 1]) { F = v3.norm(F); let U = v3.sub(upHint
 // P3 N3 O3(pháp tuyến viền) C4(rgba) E4(phát sáng rgb + độ nhám) T3(toạ độ vân ổn định)
 const FV = 22;
 // mẫu bề mặt vẽ trong shader (vảy, da sần, lông, lông vũ, vỏ cây, đá nứt, kitin, da trơn, vảy bụng, da thuộc, kim loại rèn, vân gỗ)
-const PAT_ID = { none: 0, scale: 1, pebble: 2, fur: 3, feather: 4, bark: 5, rock: 6, chitin: 7, hide: 8, belly: 9, leather: 10, hammered: 11, wood: 12, vane: 13 };
+const PAT_ID = { none: 0, scale: 1, pebble: 2, fur: 3, feather: 4, bark: 5, rock: 6, chitin: 7, hide: 8, belly: 9, leather: 10, hammered: 11, wood: 12, vane: 13, skin: 14, cloth: 15, hair: 16, hairv: 17 };
 class MBuf {
   constructor() { this.a = new Float32Array(FV * 4096); this.n = 0; }
   reset() { this.n = 0; }
@@ -383,6 +383,8 @@ const FS = `#version 300 es
 precision highp float;
 in vec3 vN; in vec4 vC; in vec4 vE; in vec3 vT; in vec3 vP; flat in vec2 vM;
 uniform vec3 uL; uniform float uAlpha; uniform float uMode; uniform vec3 uTint; uniform vec3 uTintAdd; uniform float uDpr;
+uniform vec3 uKeyC; uniform vec3 uBounceC; uniform vec3 uRimC; uniform float uSpec;
+uniform vec3 uRim2; uniform float uPunch; uniform float uPulse; uniform float uTime; uniform float uGloss;
 out vec4 o;
 float hh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -412,6 +414,9 @@ vec3 pattern(int id, vec2 uv){
   else if (id == 10) { r.x = 0.5 + 0.3 * n2(uv * 14.0); r.y = smoothstep(0.55, 0.85, n2(uv * 6.0)) * 0.25; }
   else if (id == 11) { vec2 v = vor(uv * 3.2); r.x = v.x * 0.9; r.y = (1.0 - smoothstep(0.0, 0.1, v.y - v.x)) * 0.25; }
   else if (id == 13) { float ay = abs(uv.y); float rach = 1.0 - smoothstep(0.0, 0.014, ay); float barb = 0.5 + 0.5 * sin((uv.x * 0.7 + ay * 1.7) * 95.0); r.x = 0.55 + 0.25 * barb + 0.3 * rach - ay * 1.2; r.y = (1.0 - barb) * 0.3 + rach * 0.25; }
+  else if (id == 15) { r.x = 0.5 + 0.1 * n2(uv * 2.5) + 0.04 * sin(uv.x * 7.0) * sin(uv.y * 7.0); }
+  else if (id == 16) { float s = n2(vec2(uv.x * 0.1, uv.y * 1.7)); float s2 = n2(vec2(uv.x * 0.22 + 3.0, uv.y * 4.3)); r.x = 0.3 + 0.5 * s + 0.2 * s2; r.y = smoothstep(0.4, 0.1, s) * 0.35; }
+  else if (id == 17) { float s = n2(vec2(uv.y * 0.1, uv.x * 1.7)); float s2 = n2(vec2(uv.y * 0.22 + 3.0, uv.x * 4.3)); r.x = 0.3 + 0.5 * s + 0.2 * s2; r.y = smoothstep(0.4, 0.1, s) * 0.35; }
   else if (id == 12) { float g = sin(uv.y * 26.0 + n2(uv * vec2(0.6, 2.0)) * 7.0); r.x = 0.5 + 0.5 * g; r.y = smoothstep(-0.6, -0.95, g) * 0.5; }
   return r;
 }
@@ -425,36 +430,70 @@ void main(){
   if (two) { bump = -bump - 0.01; if (dot(n, V) < 0.0) n = -n; }
   int pid = int(vM.x + 0.5);
   vec3 pr = vec3(0.5, 0.0, 0.0);
+  bool soft = pid >= 14;
   if (pid > 0) {
     pr = pattern(pid, vT.xy * vM.y);
+    float fwp = length(fwidth(vT.xy * vM.y)) * (pid == 10 || pid == 3 ? 1.6 : 1.0);
+    float paa = 1.0 - smoothstep(0.07, 0.2, fwp);
+    pr = mix(vec3(0.5, pr.y * 0.35, pr.z), pr, paa);
+    if (pid != 14 && pid != 15 && paa > 0.02) {
     // bump theo vi phân màn hình (không cần tiếp tuyến)
     vec3 dpx = dFdx(vP), dpy = dFdy(vP); float dhx = dFdx(pr.x), dhy = dFdy(pr.x);
     vec3 r1 = cross(dpy, n), r2 = cross(n, dpx); float det = dot(dpx, r1);
-    float k = 0.16 / max(vM.y, 0.3);
+    float k = 0.16 / max(vM.y, 0.3) * paa;
     vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
     if (abs(det) > 1e-9) n = normalize(abs(det) * n - grad * k);
+    }
   }
   vec3 q = vT * 6.0;
   vec3 g = 0.5 * sin(q * vec3(1.0, 1.3, 0.9) + 2.2 * sin(q.zxy * vec3(0.7, 0.6, 0.8)) + 1.7 * sin(q.yzx * 1.9));
   n = normalize(n + g * bump * (pid > 0 ? 0.25 : 0.75));
+  if (!soft) { vec3 mq = vT * 15.0; vec3 mg = vec3(vn(mq), vn(mq + vec3(7.1, 1.3, 3.7)), vn(mq + vec3(2.9, 8.3, 5.1))) - 0.5; n = normalize(n + mg * 0.16); }
   float d = dot(n, uL);
   // toon mềm: 3 tông chuyển mượt + chuyển sắc ấm ở biên sáng/tối (giả tán xạ dưới da)
-  float band = mix(0.5, 0.76, smoothstep(-0.2, 0.02, d)); band = mix(band, 1.0, smoothstep(0.3, 0.55, d));
+  vec3 c; float band;
+  if (soft) {
+    // da / vải / tóc: chuyển tông mềm, không lốm đốm, không gạch bóng; da có ánh hồng tán xạ
+    band = mix(0.62, 1.0, smoothstep(-0.32, 0.5, d));
+    float term = smoothstep(-0.4, 0.0, d) * (1.0 - smoothstep(0.0, 0.5, d));
+    c = vC.rgb * band + vC.rgb * (pid == 14 ? vec3(0.24, 0.07, 0.035) : vec3(0.12, 0.05, 0.03)) * term;
+    c *= 0.86 + 0.17 * smoothstep(-0.85, 0.6, n.z);
+  } else {
+  band = mix(0.5, 0.76, smoothstep(-0.2, 0.02, d)); band = mix(band, 1.0, smoothstep(0.3, 0.55, d));
   float term = smoothstep(-0.25, 0.0, d) * (1.0 - smoothstep(0.0, 0.3, d));
-  vec3 c = vC.rgb * band + vC.rgb * vec3(0.16, 0.05, 0.02) * term;
+  c = vC.rgb * band + vC.rgb * vec3(0.16, 0.05, 0.02) * term;
   // khối: mặt hướng xuống tối dần (che khuất môi trường), lưng sáng hơn
   c *= 0.74 + 0.3 * smoothstep(-0.85, 0.6, n.z);
   float m1 = vn(vT * 2.1);
   c *= 0.87 + 0.17 * m1 + 0.1 * (g.x) * bump;
+  }
   if (pid > 0) { c *= mix(1.0, 0.38, pr.y) * (0.9 + 0.22 * pr.x); }
   if (band < 0.58 && pid == 0) { float hz = mod(gl_FragCoord.x - gl_FragCoord.y, 4.0 * uDpr); if (hz < uDpr) c *= 0.84; }
+  if (pid == 14) { vec3 H = normalize(uL + V); c += pow(max(dot(n, H), 0.0), 30.0) * 0.035; }
+  if (pid == 16 || pid == 17) { vec3 H = normalize(uL + V); float sp = pow(max(dot(n, H), 0.0), 12.0); c += smoothstep(0.25, 0.85, sp) * (0.06 + 0.2 * pr.x) * (vC.rgb * 0.8 + vec3(0.32, 0.27, 0.2)); }
   float rim = smoothstep(0.62, 0.86, 1.0 - max(dot(n, V), 0.0));
   c += rim * 0.1 * (vC.rgb + 0.25);
   // ánh ướt/bóng trên vảy, da trơn, giáp
   if (pid == 1 || pid == 8 || pid == 9 || pid == 7 || pid == 11) { vec3 H = normalize(uL + V); float sp = pow(max(dot(n, H), 0.0), pid == 8 ? 40.0 : 26.0); c += smoothstep(0.35, 0.7, sp) * (0.16 + 0.1 * pr.x) * (pid == 8 ? 0.55 : 1.0) * vec3(1.0, 0.98, 0.94); }
+  // ánh sáng theo map: tông ánh chính, ánh hắt từ mặt đất (dung nham/cát/tuyết/biển), viền màu tách khỏi nền
+  c *= uKeyC;
+  float down = smoothstep(0.2, -0.85, n.z);
+  c += vC.rgb * uBounceC * down * (soft ? 0.6 : 1.0);
+  float rimC = smoothstep(0.5, 0.92, 1.0 - max(dot(n, V), 0.0));
+  c += rimC * uRimC * (0.55 + 0.45 * smoothstep(-0.2, 0.6, n.z));
+  if (!soft && uSpec > 0.0) { vec3 H2 = normalize(uL + V); float spg = pow(max(dot(n, H2), 0.0), 22.0); c += spg * uSpec * (0.55 + 0.6 * pr.x) * (1.0 - pr.y) * uKeyC; }
+  if (pid > 0) c *= 1.0 - pr.y * 0.18;
+  // bóng loáng thêm cho vảy/giáp/sừng/kitin (boss)
+  if (uGloss > 0.0 && !soft) { vec3 H3 = normalize(uL + V); float sg = pow(max(dot(n, H3), 0.0), 48.0); float hard = (pid == 1 || pid == 7 || pid == 11 || pid == 9 || pid == 0) ? 1.0 : 0.45; c += smoothstep(0.25, 0.9, sg) * uGloss * hard * (1.0 - pr.y) * vec3(1.0, 0.97, 0.92); }
+  // viền ngược sáng màu riêng từng boss: tách hình khỏi nền
+  if (uRim2.r + uRim2.g + uRim2.b > 0.0) { float rb = smoothstep(0.52, 0.95, 1.0 - max(dot(n, V), 0.0)); float away = 0.55 + 0.45 * (1.0 - max(dot(n, uL), 0.0)); c += rb * away * uRim2 * (0.6 + 0.4 * smoothstep(-0.3, 0.5, n.z)); }
+  // tương phản & độ bão hoà (đậm nét hơn cho boss)
+  if (uPunch > 0.0) { float lum = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(lum), c, 1.0 + uPunch * 0.6); c = (c - 0.32) * (1.0 + uPunch * 0.35) + 0.32; c = max(c, vec3(0.0)); }
   vec3 em = vE.rgb;
   if (pid == 6) em = vE.rgb * (0.12 + pr.z * 2.6);
   else if (pid == 8) em = vE.rgb * (0.4 + pr.z * 2.5);
+  // phát sáng thở theo nhịp, gợn lan dọc thân
+  if (uPulse > 0.0) em *= 1.0 + uPulse * (0.38 * sin(uTime * 2.4 - (vP.x + vP.y) * 1.3) + 0.12);
   c = c * uTint + uTintAdd + em;
   o = vec4(c * a, a);
 }`;
@@ -467,7 +506,7 @@ function glInit() {
     const pr = g.createProgram(); g.attachShader(pr, sh(g.VERTEX_SHADER, VS)); g.attachShader(pr, sh(g.FRAGMENT_SHADER, FS)); g.linkProgram(pr);
     if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(pr));
     g.useProgram(pr);
-    const U = {}; for (const n of ['uProj', 'uInf', 'uBias', 'uL', 'uAlpha', 'uMode', 'uTint', 'uTintAdd', 'uDpr']) U[n] = g.getUniformLocation(pr, n);
+    const U = {}; for (const n of ['uProj', 'uInf', 'uBias', 'uL', 'uAlpha', 'uMode', 'uTint', 'uTintAdd', 'uDpr', 'uKeyC', 'uBounceC', 'uRimC', 'uSpec', 'uRim2', 'uPunch', 'uPulse', 'uTime', 'uGloss']) U[n] = g.getUniformLocation(pr, n);
     const vao = g.createVertexArray(), vb = g.createBuffer(); g.bindVertexArray(vao); g.bindBuffer(g.ARRAY_BUFFER, vb);
     const A = [['aP', 3, 0], ['aN', 3, 12], ['aO', 3, 24], ['aC', 4, 36], ['aE', 4, 52], ['aT', 3, 68], ['aM', 2, 80]];
     for (const [nm, sz, off] of A) { const l = g.getAttribLocation(pr, nm); if (l < 0) continue; g.enableVertexAttribArray(l); g.vertexAttribPointer(l, sz, g.FLOAT, false, FV * 4, off); }
@@ -513,6 +552,8 @@ function glRender(B, opt = {}) {
   const alpha = opt.alpha != null ? opt.alpha : 1;
   const tint = opt.tint || [1, 1, 1], tadd = opt.tintAdd || [0, 0, 0];
   g.uniform3f(U.uTint, tint[0], tint[1], tint[2]); g.uniform3f(U.uTintAdd, tadd[0], tadd[1], tadd[2]); g.uniform1f(U.uDpr, DPR);
+  { const X = opt.flatLight ? GLX0 : GLX; g.uniform3f(U.uKeyC, X.key[0], X.key[1], X.key[2]); g.uniform3f(U.uBounceC, X.bounce[0], X.bounce[1], X.bounce[2]); g.uniform3f(U.uRimC, X.rim[0], X.rim[1], X.rim[2]); g.uniform1f(U.uSpec, X.spec); }
+  { const r2 = opt.rim2 || [0, 0, 0]; g.uniform3f(U.uRim2, r2[0], r2[1], r2[2]); g.uniform1f(U.uPunch, opt.punch || 0); g.uniform1f(U.uPulse, opt.pulse || 0); g.uniform1f(U.uTime, (typeof W !== 'undefined' && W.time ? W.time : 0) / 60); g.uniform1f(U.uGloss, opt.gloss || 0); }
   g.disable(g.BLEND);
   if (alpha < 0.99) { g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); }
   // 4) bóng xuyên (x-ray): phần thợ săn bị thân boss che hiện thành viền sáng mờ để luôn thấy mình
@@ -533,6 +574,7 @@ function glRender(B, opt = {}) {
 }
 
 // ---------------- vẽ boss 3D trong danh sách sắp theo y ----------------
+const GLX0 = { key: [1, 1, 1], bounce: [0, 0, 0], rim: [0.06, 0.06, 0.07], spec: 0.05 }, GLX = Object.assign({}, GLX0);
 const MODELS = {}, OVERLAYS = {};
 const BOSS_B = newBuilder();
 GL.flat = store.get('apex_gfx2d', false);
@@ -556,7 +598,7 @@ function drawBoss3D(b) {
   ANIM_EYE = b.anim ? clamp(b.anim.x.eye, 0, 1.2) : 0;
   MODELS[b.key](b, E);
   ANIM_EYE = 0;
-  glRender(BOSS_B, { alpha, bias: 0.003 });
+  glRender(BOSS_B, Object.assign({ alpha, bias: 0.003 }, bossLook(b)));
   const post = () => {
     if (typeof drawBossSmears === 'function') drawBossSmears(b);
     for (const p of b.parts) { if (!partActive(b, p) || !p.glow) continue; if (b.neon || p.alwaysGlow || (p.glowWhen && p.glowWhen(b))) { const q = vPos(b, p); glowAt(q.x, q.y, q.z, p.r * 1.5, p.glow, b.enraged ? 0.6 : 0.42); } }

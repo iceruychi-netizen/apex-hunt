@@ -32,7 +32,8 @@ const SH = {
 function eyeAt(E, c, n, outward, size, col, emis, o = {}) {
   if (!c) return;
   const X = v3.mul(v3.norm(outward), size), Up = v3.norm(v3.cross(n, outward)); const Y = v3.mul(Up[2] < 0 ? v3.mul(Up, -1) : Up, size * 0.62);
-  const em = emis && ANIM_EYE ? hex3(emis).map((v) => Math.min(1.6, v * (1 + ANIM_EYE * 1.8) + ANIM_EYE * 0.15)) : emis;
+  const em0 = emis ? (Array.isArray(emis) ? emis : hex3(emis)).map((v) => Math.min(1.8, v * 1.9 + 0.08)) : null;
+  const em = em0 && ANIM_EYE ? em0.map((v) => Math.min(1.9, v * (1 + ANIM_EYE * 1.2) + ANIM_EYE * 0.15)) : em0;
   E.ext('almond', SH.almond, 1, 0.3, c, X, Y, v3.mul(v3.norm(n), size * (0.28 + ANIM_EYE * 0.1)), col, Object.assign({ e: em, out: false, bump: 0.1, pat: 'none' }, o));
 }
 // ---------------- giữ độ dài xương: bộ phận không bị kéo giãn, không lún vào thân ----------------
@@ -229,13 +230,13 @@ function wingCanopy(b, E, body, wp, side, broken, o = {}) {
   const branch = (t, k) => { const kink = v3.add(v3.mul(N, 0.32), v3.mul(fr.F, (R() - 0.5) * 0.4)); const mid = v3.add(v3.lerp(wrist, t, 0.45), kink); E.loft([wrist, mid, t], wood, { part: pid, pat: 'bark', ps: 5, sub: 4, r: [0.15, 0.09, 0.03], rough: 0.06, seg: 8 }); for (let q = 0; q < 2; q++) { const p0 = v3.lerp(mid, t, 0.3 + q * 0.3), tw = v3.add(p0, v3.add(v3.mul(N, 0.4 + R() * 0.3), v3.mul(v3.norm(v3.sub(t, wrist)), 0.3))); E.loft([p0, tw], wood, { sub: 0, r: [0.05, 0.01], seg: 5, pat: 'bark', ps: 8 }); } return mid; };
   const mids = fingers.map(branch);
   // thảm lá (mặt dưới tán)
-  const leafM = E.mat('#2f5a22', { part: pid, pat: 'fur', ps: 3.5, bump: 0.3, e: o.memEmis });
+  const leafM = E.mat('#2c5620', { part: pid, pat: 'pebble', ps: 4.5, bump: 0.35, e: o.memEmis });
   const along = (a, t, m) => { const pts = catmull([a, m, t], 6); return (k) => { const x = k * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(x)); return v3.lerp(pts[i], pts[i + 1], x - i); }; };
   const mem = (A, Bf, sc) => E.surf(10, 9, (t, u) => { let p = v3.lerp(A(t), Bf(t), u); p = v3.madd(p, N, -K.sag * 0.8 * Math.sin(Math.PI * u) * Math.sin(Math.PI * Math.min(1, t * 1.1))); const dO = v3.norm(v3.sub(v3.lerp(A(1), Bf(1), 0.5), v3.lerp(A(0), Bf(0), 0.5))); return v3.madd(p, dO, -sc * Math.sin(Math.PI * u) * t * t); }, leafM, { shade: (t, u) => 0.85 + 0.25 * Math.pow(Math.abs(Math.sin(u * 7 + t * 5)), 3) });
   if (!broken) { mem(along(wrist, tips[0], mids[0]), along(wrist, tips[1], mids[1]), 0.35); mem(along(wrist, tips[1], mids[1]), along(wrist, tips[2], mids[2]), 0.4); mem((t) => v3.lerp(wrist, tips[2], t), (t) => v3.lerp(sh, root, t), 0.3); }
   // các cụm tán lá dày trên mặt cánh — dáng như tán cây khi nhìn từ trên
   const greens = ['#3e7a2c', '#4f8a38', '#2f6a24', '#5e9a42', '#6fae46'];
-  const clump = (p, r) => { E.blob(v3.madd(p, N, r * 0.4), frameDir(fr.F, N), r, r * 0.9, r * 0.55, greens[(R() * greens.length) | 0], { part: pid, pat: 'fur', ps: 5, rough: 0.28, rings: 5, seg: 9, lod: false }); };
+  const clump = (p, r) => { E.blob(v3.madd(p, N, r * 0.4), frameDir(fr.F, N), r, r * 0.9, r * 0.55, greens[(R() * greens.length) | 0], { part: pid, pat: 'pebble', ps: 6, rough: 0.22, rings: 6, seg: 11, lod: false }); };
   fingers.forEach((t, i) => { for (const k of [0.35, 0.62, 0.9]) clump(v3.lerp(mids[i], t, k), (0.55 - k * 0.15) * (broken ? 0.6 : 1)); });
   if (!broken) { const cov = (u, v) => { const a0 = v3.lerp(wrist, tips[0], u), a1 = v3.lerp(wrist, tips[1], u), a2 = v3.lerp(wrist, tips[2], u), a3 = v3.lerp(sh, root, u); return v < 0.33 ? v3.lerp(a0, a1, v * 3) : v < 0.66 ? v3.lerp(a1, a2, (v - 0.33) * 3) : v3.lerp(a2, a3, (v - 0.66) * 3); }; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const u = 0.3 + i * 0.2, v = 0.08 + j * 0.28 + (i % 2) * 0.06; clump(cov(u, Math.min(0.95, v)), 0.62 + u * 0.18 - (j === 3 ? 0.12 : 0)); } clump(v3.lerp(elbow, wrist, 0.5), 0.45); }
   // lá rủ mép sau + vài bông hoa nhỏ
@@ -282,9 +283,9 @@ MODELS.sylvaroth = (b, E) => {
     { p: off(body, -2.3, 0, 0.15), r: 1.25, w: 1.05 }, { p: off(body, -1.0, 0, 0.3), r: 1.42, w: 1.15 },
     { p: off(body, 0.4, 0, 0.05), r: 1.44 * I, w: 1.1, h: 1.1 }, { p: off(body, 1.5, 0, 0.2), r: 1.5 * I, w: 1.12, h: 1.14 },
     { p: off(body, 2.4, 0, 0.8), r: 1.08 }, { p: neck, r: 0.8 }, { p: headBack, r: 0.62, h: 0.95 },
-  ], wood, { part: 'body', ps: 2.0, patSel: (t, s0, u) => (u < -0.45 ? 'wood' : 'bark'), e: em, keel: 0.3, belly: 0.72, ridges: { n: 11, d: 0.045, tw: 0.15, p: 3, dark: 0.4 }, shade: (t, s0, u) => (u < -0.4 ? 1.35 : 1) });
+  ], wood, { part: 'body', ps: 2.0, patSel: (t, s0, u) => (u < -0.45 ? 'wood' : 'bark'), e: em, gc: [0.28, 0.95, 0.5], glow: (t, a) => Math.pow(Math.max(0, Math.sin(a * 3 + t * 21) * Math.sin(t * 7 - a)), 14) * (0.55 + 0.25 * Math.sin(b.t * 0.05 + t * 6)), keel: 0.3, belly: 0.72, ridges: { n: 11, d: 0.045, tw: 0.15, p: 3, dark: 0.4 }, shade: (t, s0, u) => (u < -0.4 ? 1.35 : 1) });
   // rêu phủ lưng & hai sườn
-  for (let i = 1; i <= 8; i++) { const tp = SP.top(i, 0, 0.9), r = SP.st[i].r; E.plate(v3.add(tp, [0, 0, -r * 0.2]), frameOf(b.dir), r * 0.75, r * 0.95, r * 0.32, -Math.PI, Math.PI, 0, 90 * DEG3, 0.05, i % 2 ? '#3e6e28' : '#4a7e30', { part: 'body', pat: 'fur', ps: 4, noInner: true, lump: (u, v) => 0.08 * Math.sin(u * 5 + v * 3 + i), nu: 14, nv: 4 }); }
+  for (let i = 1; i <= 8; i++) { const tp = SP.top(i, 0, 0.9), r = SP.st[i].r; E.plate(v3.add(tp, [0, 0, -r * 0.2]), frameOf(b.dir), r * 0.75, r * 0.95, r * 0.32, -Math.PI, Math.PI, 0, 90 * DEG3, 0.05, i % 2 ? '#3a6a26' : '#4e8432', { part: 'body', pat: 'pebble', ps: 5, noInner: true, lump: (u, v) => 0.08 * Math.sin(u * 5 + v * 3 + i), nu: 14, nv: 4 }); }
   // ---- hệ sinh thái nhỏ trên lưng: dương xỉ, cây non, nấm, hoa dại, dây leo rủ ----
   const topAt = (i, sd) => v3.madd(SP.top(i, 0, 1.0), fr.S, SP.side(i, sd) * 0.35);
   for (const [i, sd, h] of [[4, -0.6, 1.6], [6, 0.7, 1.3], [3, 0.5, 1.0]]) { const b0 = topAt(i, sd), tip = v3.add(b0, [0, 0, h]); E.loft([b0, v3.add(v3.lerp(b0, tip, 0.5), [0.08, 0.05, 0]), tip], woodD, { sub: 3, r: [0.12, 0.08, 0.05], pat: 'bark', ps: 8, ridges: { n: 4, d: 0.08, p: 3 } }); for (let k = 0; k < 3; k++) E.blob(v3.add(tip, [(k - 1) * 0.3, (k % 2 - 0.5) * 0.3, 0.1 + k * 0.12]), fr, 0.45 - k * 0.08, 0.42 - k * 0.08, 0.3, ['#3e7a2c', '#5e9a42', '#4f8a38'][k], { pat: 'fur', ps: 6, rough: 0.25, rings: 5, seg: 9, lod: false }); }
@@ -442,14 +443,14 @@ MODELS.glaciavern = (b, E) => {
 // 4. VIÊM NGỤC MA LONG — Ignis
 // =====================================================================
 MODELS.ignis = (b, E) => {
-  E.defPat = { pat: 'scale', ps: 1.7 };
+  E.defPat = { pat: 'rock', ps: 1.15 };
   const { fr, off } = bfr(b);
   let body = P3(b, 'body'), head = P3(b, 'head'), jaw = P3(b, 'jaw'), fins = P3(b, 'fins'), t1 = P3(b, 'tail1'), t2 = P3(b, 'tail2');
   head = keepLen(b, 'head', off(body, 2.1, 0, 1.5), head); t1 = keepLen(b, 't1', off(body, -2.2, 0, 0.1), t1); t2 = keepLen(b, 't2', t1, t2);
-  const skin = '#3a2420', dark = '#1e100c';
-  const heat = b.enraged ? 0.65 + 0.35 * Math.sin(b.t * 0.25) : 0.25;
+  const skin = '#2b1c1a', dark = '#140a08';
+  const heat = b.enraged ? 0.8 + 0.35 * Math.sin(b.t * 0.25) : 0.5 + 0.08 * Math.sin(b.t * 0.06);
   const lava = [1.3 * heat, 0.4 * heat, 0.05 * heat];
-  const crack = (t, a) => Math.pow(Math.max(0, Math.sin(a * 5 + t * 9) * Math.sin(t * 13 - a * 2)), 10) * 1.6;
+  const crack = (t, a) => Math.pow(Math.max(0, Math.sin(a * 5 + t * 9) * Math.sin(t * 13 - a * 2)), 7) * 1.9;
   const I = INF(b);
   // ---- bạo chúa: một khối liền từ chóp đuôi → hông cao → ngực sâu dựng nghiêng → cổ ngắn dày → gáy ----
   const hb0 = off(head, -0.95, 0, -0.1), nb = off(body, 2.0, 0, 1.45);
@@ -458,20 +459,21 @@ MODELS.ignis = (b, E) => {
     { p: off(body, -2.2, 0, 0.15), r: 1.32, w: 1.05 }, { p: off(body, -1.0, 0, 0.3), r: 1.5, w: 1.12 },
     { p: off(body, 0.3, 0, 0.45), r: 1.5 * I, w: 1.1, h: 1.12 }, { p: off(body, 1.25, 0, 0.95), r: 1.42 * I, w: 1.08, h: 1.15 },
     { p: nb, r: 1.12 }, { p: v3.add(v3.lerp(nb, hb0, 0.55), [0, 0, 0.15]), r: 0.95 }, { p: hb0, r: 0.86 },
-  ], skin, { part: 'body', patSel: bellySel('scale'), keel: 0.25, belly: 0.75, gc: lava, glow: crack, shade: (t, s0, u) => (u < -0.1 ? 1.25 : 1) });
+  ], skin, { part: 'body', patSel: bellySel('rock'), e: [0.42 * heat + 0.05, 0.11 * heat + 0.01, 0.01], keel: 0.25, belly: 0.75, gc: lava, glow: crack, shade: (t, s0, u) => (u < -0.1 ? 1.25 : 1) });
   // đầu sừng + hàm (to, nặng)
   const hfr = frameDir(v3.sub(head, hb0)); const ho = (f, s, u) => v3.at(head, hfr, f, s, u);
   const jb = brk(b, 'jaw'), mouth = b.mouthGlow;
   const jo = jaw ? Math.max(mouth ? 0.35 : 0.04, JAW(b) * 0.45) : 0;
-  dragonHead(b, E, ho, hfr, { k: 1.38, top: '#4a2a22', jaw: jb ? '#4a1a14' : '#5a2820', dark, part: 'head', jawPart: 'jaw', noJaw: !jaw, open: jo, jawLen: jb ? 0.6 : 1, jawFlat: jb, jawRough: jb ? 0.12 : 0.03, jawE: mouth ? '#5a1a00' : null, mouthE: mouth ? '#ff6a1a' : null, gc: lava, glow: crack, eye: '#ffd27a', eyeE: '#e07a00', eyeR: 0.15, fang: true, teeth: jb ? 3 : 6, pat: 'scale', ps: 3.5 });
+  dragonHead(b, E, ho, hfr, { k: 1.38, top: '#4a2a22', jaw: jb ? '#4a1a14' : '#5a2820', dark, part: 'head', jawPart: 'jaw', noJaw: !jaw, open: jo, jawLen: jb ? 0.6 : 1, jawFlat: jb, jawRough: jb ? 0.12 : 0.03, jawE: mouth ? '#5a1a00' : null, mouthE: mouth ? '#ff6a1a' : null, gc: lava, glow: crack, eye: '#fff0a0', eyeE: '#ffa020', eyeR: 0.16, fang: true, teeth: jb ? 3 : 6, pat: 'rock', ps: 2.6, e: [0.42 * heat + 0.05, 0.11 * heat + 0.01, 0.01] });
   for (const s of [-1, 1]) {
     E.spike(ho(-0.5, s * 0.65, 0.6), ho(-1.9, s * 1.15, 1.45), 0.3, '#1e1210', { bend: v3.add(v3.mul(hfr.U, 0.4), v3.mul(hfr.F, -0.1)), sec: SEC.keel(8, 0.3, 0.9), pat: 'pebble', ps: 8 });
+    E.spike(ho(-1.55, s * 1.06, 1.42), ho(-2.02, s * 1.2, 1.6), 0.1, '#ff8a2e', { e: [1.2 * heat + 0.3, 0.35 * heat + 0.08, 0.02], out: false });
     E.spike(ho(-0.85, s * 0.5, 0.3), ho(-1.7, s * 0.75, 0.65), 0.17, '#1e1210', {});
   }
   if (mouth) E.blob(ho(0.8, 0, -0.42), hfr, 0.75, 0.48, 0.25, '#ffb347', { e: '#ff8a2e', out: false, pat: 'none' });
   // vây lưng phát nhiệt mọc từ sống lưng
   const fb = brk(b, 'fins');
-  const finE = b.finGlow || b.enraged ? 0.7 + 0.3 * Math.sin(b.t * 0.3) : 0.15;
+  const finE = b.finGlow || b.enraged ? 0.75 + 0.3 * Math.sin(b.t * 0.3) : 0.32 + 0.06 * Math.sin(b.t * 0.08);
   [7, 6, 5, 4, 3, 2].forEach((si, i) => { const p = SP.top(si, 0, 0.85); const h = (fb ? 0.6 : 2.1) * (1 - i * 0.12); E.ext('fin', SH.fin, 1, 0.16, p, v3.mul(fr.F, -1.2 * (1 - i * 0.08)), v3.mul([0, 0, 1], h), v3.mul(fr.S, 0.14), '#5a1e10', { part: 'fins', e: [finE * 0.9, finE * 0.28, finE * 0.04] }); });
   // vảy giáp hắc diện thạch hai bên sống lưng
   for (const sd of [-1, 1]) for (const si of [2, 3, 4, 5, 6, 7]) { const p = v3.madd(SP.top(si, 0, 0.78), fr.S, SP.side(si, sd) * 0.5); const n = v3.norm(v3.add(v3.mul(fr.S, sd * 0.8), [0, 0, 1])); E.spike(v3.madd(p, n, -0.05), v3.madd(v3.madd(p, n, 0.32), fr.F, -0.12), 0.16, '#1a100e', { rp: [0.16, 0.1, 0.02], pat: 'rock', ps: 6, gc: lava, glow: () => 0.4 }); }
@@ -481,12 +483,12 @@ MODELS.ignis = (b, E) => {
     const sh = off(body, 1.3, s * 1.2, 0.55);
     const AL = (b.mem.rl || (b.mem.rl = {}))['arm' + s] || (b.mem.rl['arm' + s] = v3.len(v3.sub(c, sh)));
     const k = ikJoint(sh, c, AL * 0.56, AL * 0.56, v3.add(v3.mul(fr.F, -0.6), [0, 0, -1])); c = k.end;
-    E.loft([sh, k.mid, c], skin, { sub: 4, r: profFn([0, 0.3, 0.5, 0.8, 1], [0.6, 0.48, 0.36, 0.42, 0.3]), sec: SEC.sup(12, 2.13), rough: 0.04, gc: lava, glow: crack, pat: 'scale', ps: 3 });
+    E.loft([sh, k.mid, c], skin, { sub: 4, r: profFn([0, 0.3, 0.5, 0.8, 1], [0.6, 0.48, 0.36, 0.42, 0.3]), sec: SEC.sup(12, 2.13), rough: 0.04, gc: lava, glow: crack, pat: 'rock', ps: 2.2, e: [0.42 * heat + 0.05, 0.11 * heat + 0.01, 0.01] });
     const cb2 = brk(b, id);
     for (const kk of [-1, 0, 1]) E.spike(v3.add(c, v3.mul(fr.S, kk * 0.15)), v3.add(c, v3.add(v3.mul(fr.F, cb2 ? 0.25 : 0.75), v3.add(v3.mul(fr.S, kk * 0.24), [0, 0, -0.4]))), 0.11, '#c4401a', { part: id, bend: [0, 0, 0.17], sec: SEC.claw(), up: fr.S, e: cb2 ? null : '#3a0a00' });
   }
   // chân sau bạo chúa: đùi khổng lồ, ống chân dày, bàn chân 3 ngón
-  for (const s of [-1, 1]) legRig(b, E, off(body, -1.0, s * 1.3, -0.3), P3(b, s < 0 ? 'legL' : 'legR'), { skin, dark, claw: '#e8c090' }, { r0: 1.12, r1: 0.56, digi: true, kneeF: 0.85, hockB: 0.6, ph: s > 0 ? Math.PI : 0, toes: 3, scales: true, pat: 'scale', ps: 2.4 });
+  for (const s of [-1, 1]) legRig(b, E, off(body, -1.0, s * 1.3, -0.3), P3(b, s < 0 ? 'legL' : 'legR'), { skin, dark, claw: '#e8c090' }, { r0: 1.12, r1: 0.56, digi: true, kneeF: 0.85, hockB: 0.6, ph: s > 0 ? Math.PI : 0, toes: 3, scales: true, pat: 'rock', ps: 1.8 });
   for (const si of [1, 2]) { const p = SP.top(si, 0, 1.0); E.spike(p, v3.madd(v3.add(p, [0, 0, 0.7]), fr.F, -0.2), 0.16, dark, { bend: v3.mul(fr.F, -0.15) }); }
 };
 
@@ -500,7 +502,8 @@ MODELS.thalassor = (b, E) => {
   head = keepLen(b, 'head', off(body, 1.5, 0, 0.05), head); lure = keepLen(b, 'lure', head, lure, 0.85, 1.08); t1 = keepLen(b, 't1', off(body, -2.0, 0, 0), t1); t2 = keepLen(b, 't2', t1, t2);
   const neon = b.neon, ink = neon ? '#1a4a52' : '#141c26', glow = neon ? [0.25, 0.9, 0.8] : [0.05, 0.4, 0.36];
   const photo = (t, a) => (Math.abs(Math.sin(a) + 0.1) < 0.14 && Math.sin(t * 40) > 0.6 ? 1 : 0);
-  E.loft([off(body, -2.6, 0, 0), off(body, -0.5, 0, 0.05), off(body, 1.5, 0, 0.05), off(head, -1.0, 0, 0)], ink, { part: 'body', e: neon ? '#062a28' : null, sub: 4, r: [0.42, 0.8, 0.86, 0.74], w: 2.0 * INF(b), h: 1.55 * INF(b), bulge: (t, a, s0, u0) => 1 + (u0 < 0 ? 0.12 * Math.sin(t * Math.PI) : 0), sec: SEC.keel(16, 0.2, 0.8), rough: 0.03, gc: glow, glow: photo, dome1: false, shade: (t, s, u) => (u < -0.25 ? 1.35 : 1) });
+  const photo2 = (t, a) => { const row = Math.abs(Math.sin(a) + 0.15) < 0.09 || Math.abs(Math.sin(a) - 0.55) < 0.06 ? 1 : 0; return row && Math.sin(t * 34) > 0.55 ? 1.4 : 0; };
+  E.loft([off(body, -2.6, 0, 0), off(body, -0.5, 0, 0.05), off(body, 1.5, 0, 0.05), off(head, -1.0, 0, 0)], ink, { part: 'body', e: neon ? '#062a28' : null, sub: 4, r: [0.42, 0.8, 0.86, 0.74], w: 2.0 * INF(b), h: 1.55 * INF(b), bulge: (t, a, s0, u0) => 1 + (u0 < 0 ? 0.12 * Math.sin(t * Math.PI) : 0), sec: SEC.keel(16, 0.2, 0.8), rough: 0.03, gc: glow, glow: photo2, dome1: false, shade: (t, s, u) => (u < -0.25 ? 1.5 : 1) });
   const hfr = frameDir(v3.sub(head, off(head, -1, 0, 0))); const ho = (f, s, u) => v3.at(head, hfr, f, s, u);
   // đầu cá lồng đèn: sọ rộng, hàm dưới chìa ra (móm), nanh dài cong
   E.loft([ho(-1.0, 0, 0.1), ho(-0.2, 0, 0.25), ho(0.8, 0, 0.1), ho(1.4, 0, -0.1)], ink, { part: 'head', sub: 3, r: [1.3, 1.38, 1.1, 0.6], w: 1.25, h: 0.88, sec: SEC.sup(14, 2.18), up: hfr.U, e: neon ? '#062a28' : null, rough: 0.03 });

@@ -1,7 +1,7 @@
 // =====================================================================
 //  SẢNH CHỜ / TRẠI SĂN (Base Camp Hub)
 // =====================================================================
-const HUB = { tab: 'hunt', map: 0, stage: 1 };
+const HUB = { tab: 'hunt', map: 0 };
 const MAP_INFO = [
   { hazard: 'Bùn lầy làm chậm · Hoa phun bào tử độc · Màn 11–19: sương mù, bẫy gai độc', el: 'Độc' },
   { hazard: 'Hố cát lún · Bão cát giảm tầm nhìn và đẩy lùi · Màn 11–19: hẻm đá đỏ, cát lún hút vào tâm', el: 'Bão cát' },
@@ -25,14 +25,6 @@ function showLobby() {
     <aside class="nav">
       <div class="logo"><span>APEX</span> HUNT<small>Trại Săn</small></div>
       ${tabs.map(([k, n]) => `<button class="tab ${HUB.tab === k ? 'on' : ''}" onclick="HUB.tab='${k}';showLobby()">${n}</button>`).join('')}
-      <div class="dbg2">
-        <div class="dh">Thử nghiệm</div>
-        <label><input type="checkbox" ${DEBUG.dmgMul > 1 ? 'checked' : ''} onchange="DEBUG.dmgMul=this.checked?3:1"> Sát thương ×3</label>
-        <label><input type="checkbox" ${DEBUG.god ? 'checked' : ''} onchange="DEBUG.god=this.checked"> Bất tử</label>
-        <label><input type="checkbox" ${DEBUG.hitbox ? 'checked' : ''} onchange="DEBUG.hitbox=this.checked"> Hitbox (H)</label>
-        <label><input type="checkbox" ${UI.colorblind ? 'checked' : ''} onchange="UI.colorblind=this.checked"> Hoa văn mù màu</label>
-        <button onclick="dbgUnlock()">Mở mọi map</button><button onclick="dbgMats()">+5 nguyên liệu</button><button onclick="dbgReset()">Xóa dữ liệu</button>
-      </div>
     </aside>
     <main class="panel">${body}</main>
     <section class="hero">
@@ -53,7 +45,6 @@ function hubHunt() {
   const sel = HUB.map, m = MAPS[sel], open = sel < SAVE.unlocked, mini = BOSSDEF[m.mini], apex = BOSSDEF[m.apex];
   const cards = MAPS.map((q, i) => `<button class="mcard ${i === sel ? 'on' : ''} ${i < SAVE.unlocked ? '' : 'lock'}" onclick="HUB.map=${i};showLobby()"><canvas data-map="${i}" width="200" height="96"></canvas><span class="mt">${i + 1}. ${q.name}</span>${i < SAVE.unlocked ? '' : '<span class="lk">Đã khóa</span>'}</button>`).join('');
   const parts = (d) => d.parts.filter((p) => p.brk).map((p) => `<li><b>${p.name}</b><span>${p.mat}</span></li>`).join('');
-  const stageBtns = Array.from({ length: 20 }, (_, i) => i + 1).map((n) => `<button class="sb ${n === 10 ? 'mini' : n === 20 ? 'apex' : n >= 11 ? 'deep' : ''} ${HUB.stage === n ? 'on' : ''}" onclick="HUB.stage=${n};showLobby()">${n}</button>`).join('');
   return `<h2>Chọn khu săn</h2><div class="mgrid">${cards}</div>
     <div class="mdetail">
       <div class="md1">
@@ -66,13 +57,10 @@ function hubHunt() {
         </div>
       </div>
       ${open ? `<div class="go">
-        <div class="ml">Chọn màn bắt đầu</div><div class="stg">${stageBtns}</div>
-        <div class="gorow">
-          <button class="pri big" onclick="startRun(${sel},${HUB.stage === 1 ? 'undefined' : HUB.stage})">Xuất phát · Màn ${HUB.stage}</button>
-          <button onclick="startRun(${sel},'mini')">Nhảy nhanh: Mini-Boss</button>
-          <button onclick="startRun(${sel},'apex')">Nhảy nhanh: Đại Boss</button>
+                <div class="gorow">
+          <button class="pri big" onclick="startRun(${sel})">Xuất phát</button>
         </div>
-      </div>` : `<div class="go"><div class="lockmsg">Hạ Đại Boss của khu trước để mở khu này, hoặc bấm “Mở mọi map” ở mục Thử nghiệm.</div></div>`}
+      </div>` : `<div class="go"><div class="lockmsg">Hạ Đại Boss của khu trước để mở khu này.</div></div>`}
     </div>`;
 }
 function hubForge() {
@@ -124,9 +112,9 @@ buildStats = function (save, talents, meal) {
   return s;
 };
 const _startRun0 = startRun;
-startRun = function (mapIdx, jump) {
+startRun = function (mapIdx) {
   const extra = SAVE.extraPot || 0; SAVE.extraPot = 0;
-  _startRun0(mapIdx, jump);
+  _startRun0(mapIdx);
   if (P) { P.potions += extra; P.st.potions += extra; }
 };
 const _addStatus0 = addStatus;

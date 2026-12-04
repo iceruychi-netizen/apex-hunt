@@ -47,7 +47,7 @@ const _roomCleared0 = roomCleared;
 roomCleared = function () {
   _roomCleared0();
   SFX.clear();
-  if (W.kind === 'room' && !TALENT_STAGES.has(RUN.stage) && (Math.random() < 0.4 || DEBUG.chest)) {
+  if (W.kind === 'room' && !TALENT_STAGES.has(RUN.stage) && Math.random() < 0.4) {
     const y = 0, x = W.portal ? (Math.abs(P.x) < 2 ? 3 : 0) : 0;
     W.obstacles = W.obstacles.filter((o) => dist(o.x, o.y, x, y) > 1.6 || o.kind === 'chest');
     W.chest = { x, y, r: 0.7, kind: 'chest', solid: true, blocksProj: false, open: 0, t: 0, rare: RUN.stage >= 11 || Math.random() < 0.15 };

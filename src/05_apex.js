@@ -50,7 +50,7 @@ function arenaSolids() { return W.obstacles.filter((o) => !o.dead && o.solid); }
 // 1. THẢO MỘC LONG — SYLVAROTH
 // ---------------------------------------------------------------------
 BOSSDEF.sylvaroth = {
-  name: 'Thảo Mộc Long', en: 'Sylvaroth', map: 0, apex: true, hp: 6800, col: '#4f7d3a', blood: '#b6ff7a', enrageCol: '#ff5ad6',
+  name: 'Thảo Mộc Long', en: 'Sylvaroth', map: 0, apex: true, hp: 5200, col: '#4f7d3a', blood: '#b6ff7a', enrageCol: '#ff5ad6',
   speed: 3.4, turn: 0.045, pref: 5.5, bodyR: 2.4, poisonRes: 0.5, startDir: -Math.PI / 2,
   parts: [
     { id: 'head', name: 'Sừng hoa', off: [6.4, 0], r: 1.25, h: 3.6, lean: 1.2, head: true, brk: 0.15, mat: 'Sừng Hoa Lân Tinh', hz: HZ(1.5, 1.5, 1.2), el: EL(1.3, 0.6, 0.8, 0.2), col: '#6a9a48', glow: '#ff7ae0', alwaysGlow: true },

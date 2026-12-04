@@ -74,9 +74,9 @@ function damageBoss(b, p, mv, type, opt = {}) {
   const crit = Math.random() < st.crit;
   const pm = consumePerfect();
   const aff = heAff(st.elem, bossHe(b));
-  const raw = st.atk * mv * hz * (crit ? (st.critMul || 1.25) : 1) * pm * DEBUG.dmgMul * (st.berserk && P.hp < st.maxHp * 0.4 ? 1.25 : 1) * aff;
+  const raw = st.atk * mv * hz * (crit ? (st.critMul || 1.25) : 1) * pm * (st.berserk && P.hp < st.maxHp * 0.4 ? 1.25 : 1) * aff;
   let el = 0;
-  if (st.elem) el = st.elemVal * mv * pm * DEBUG.dmgMul * (st.elemMul || 1) * (aff > 1 ? 1.6 : aff < 1 ? 0.4 : 1);
+  if (st.elem) el = st.elemVal * mv * pm * (st.elemMul || 1) * (aff > 1 ? 1.6 : aff < 1 ? 0.4 : 1);
   if (aff !== 1 && W.time - (b.mem._affT || -99) > 50) { b.mem._affT = W.time; const q0 = partPos(b, p); floatText(q0.x, q0.y, aff > 1 ? 'KHẮC HỆ!' : 'Bị kháng', aff > 1 ? EL_COL[st.elem] : '#9aa4ad', aff > 1 ? 16 : 12, q0.z + 1.6); }
   const tot = raw + el;
   b.hp -= tot; p.flash = 6;
@@ -354,13 +354,4 @@ function drawWing(b, p) {
   ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
   if (p.flash) { ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fill(); }
   if (p.broken) { ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.moveTo((pts[1][0] + pts[2][0]) / 2, (pts[1][1] + pts[2][1]) / 2); ctx.lineTo((pts[0][0] + pts[4][0]) / 2, (pts[0][1] + pts[4][1]) / 2); ctx.stroke(); }
-}
-function drawHurtboxes(b) {
-  if (!b || b.dead || b.offscreen || b.hidden) return;
-  for (const p of b.parts) {
-    if (!partActive(b, p)) continue;
-    const q = partPos(b, p); const [sx, sy] = W2S(q.x, q.y, 0);
-    ctx.strokeStyle = p.brk && !p.broken ? '#ffb347' : '#4aff8a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(sx, sy, p.r * cam.S, p.r * cam.S * K, 0, 0, TAU); ctx.stroke();
-    text(p.hz.map((v) => v.toFixed(1)).join('/'), sx, sy, { size: 10, align: 'center', color: '#cfffdc', stroke: '#000', sw: 2 });
-  }
 }

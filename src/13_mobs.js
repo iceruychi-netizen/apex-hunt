@@ -57,8 +57,8 @@ damageMob = function (m, mv, type) {
   if (m.armor > 0) { if (mv >= 1.5 || type === 1) { m.armor = 0; floatText(m.x, m.y, 'VỠ GIÁP!', '#ffb347', 15, 1.8); groundImpact && vfx({ k: 'shock', x: m.x, y: m.y, r: 1.5, col: '#ffb347', life: 16 }); } else { mul = 0.3; note = 'Cứng!'; } }
   if (d.stealth) m.reveal = 90;
   const aff = heAff(st.elem, HE_KEYS[d.map]);
-  let dmg = st.atk * mv * (crit ? (st.critMul || 1.25) : 1) * consumePerfect() * DEBUG.dmgMul * mul * (st.berserk && P.hp < st.maxHp * 0.4 ? 1.25 : 1) * aff;
-  if (st.elem) dmg += st.elemVal * mv * DEBUG.dmgMul * mul * (st.elemMul || 1) * (aff > 1 ? 1.6 : aff < 1 ? 0.4 : 1);
+  let dmg = st.atk * mv * (crit ? (st.critMul || 1.25) : 1) * consumePerfect() * mul * (st.berserk && P.hp < st.maxHp * 0.4 ? 1.25 : 1) * aff;
+  if (st.elem) dmg += st.elemVal * mv * mul * (st.elemMul || 1) * (aff > 1 ? 1.6 : aff < 1 ? 0.4 : 1);
   m.hp -= dmg; m.flash = 6;
   const a = angTo(P.x, P.y, m.x, m.y); const kbm = d.front || m.armor ? 2 : 6; m.kb = { x: Math.cos(a) * kbm, y: Math.sin(a) * kbm, t: 5 };
   floatText(m.x, m.y, Math.round(dmg) + (crit ? '!' : ''), crit ? '#ffd34a' : mul < 1 ? '#9aa4ad' : '#fff', 14, 1.2 + m.z);

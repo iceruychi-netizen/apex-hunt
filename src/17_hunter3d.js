@@ -181,7 +181,28 @@ function lerpPose(V, T, k) {
     if (T[y]) V[y] = V[y] ? v3.norm(v3.lerp(V[y], T[y], Math.min(1, k * 1.2))) : T[y].slice();
   }
 }
-const HUN_SCALE = 1.28;
+// ---------- ngoại hình nhân vật chính (chọn ở Lều Thay Đồ) ----------
+const HAIR_STYLES = [['long', 'Thả dài'], ['pony', 'Đuôi ngựa'], ['braid', 'Tết lệch vai']];
+const HAIR_COLS = [['Nâu hạt dẻ', '#4c2a1a', '#6e4026'], ['Đỏ đồng', '#8e3a1c', '#ae5228'], ['Đen tuyền', '#1f1b1d', '#3a3436'], ['Vàng lúa', '#b88a48', '#d8ac64'], ['Bạch kim', '#cfcac2', '#ece8e0']];
+const OUTFITS = [['jacket', 'Áo lửng + váy da'], ['coat', 'Áo khoác dài']];
+const OUTFIT_COLS = [
+  ['Rêu rừng', { main: '#4b5e3a', dark: '#38482b', trim: '#e2cf9a', acc: '#8e2f2a' }],
+  ['Mòng két', { main: '#2b6b68', dark: '#1f5250', trim: '#e3c98d', acc: '#c9922f' }],
+  ['Đỏ rượu', { main: '#6e2430', dark: '#521a24', trim: '#e2c98a', acc: '#2f5566' }],
+  ['Lam đêm', { main: '#2c3b5e', dark: '#1f2a45', trim: '#d8c08a', acc: '#a8442e' }],
+];
+const LOOK_DEF = { hair: 'long', hc: 0, outfit: 'jacket', oc: 0 };
+function lookOf(p) { const L = Object.assign({}, LOOK_DEF, (typeof SAVE !== 'undefined' && SAVE.look) || {}, p.lookOv || {}); return { hair: L.hair, outfit: L.outfit, HC: HAIR_COLS[L.hc] || HAIR_COLS[0], OC: (OUTFIT_COLS[L.oc] || OUTFIT_COLS[0])[1] }; }
+const HUN_SCALE = 1.3;
+const HUN_HDB = newBuilder();
+// chép một builder phụ vào builder chính: thu nhỏ quanh gốc rồi đặt vào tâm mới (giữ nguyên pháp tuyến)
+function appendScaled(dst, src, c, k) {
+  for (const [d, s] of [[dst.out, src.out], [dst.plain, src.plain], [dst.trans, src.trans]]) {
+    if (!s.n) continue; d.grow(s.n); const A = d.a, S = s.a; let j = d.n * FV;
+    for (let i = 0; i < s.n * FV; i += FV) { for (let q = 0; q < FV; q++) A[j + q] = S[i + q]; A[j] = c[0] + S[i] * k; A[j + 1] = c[1] + S[i + 1] * k; A[j + 2] = c[2] + S[i + 2] * k; j += FV; }
+    d.n += s.n;
+  }
+}
 function drawHunter3D(p, opt = {}) {
   const st = p.st, w = st.weapon, T0 = opt.t || W.time;
   const spd = Math.hypot(p.vx, p.vy);
@@ -217,86 +238,167 @@ function drawHunter3D(p, opt = {}) {
   const MS = M(PAL.plate, { bump: 0.2, pat: PAL.pat, ps: PAL.ps, e: crackE }), MSD = M(PAL.plateD, { bump: 0.2, pat: PAL.pat, ps: PAL.ps * 1.2, e: crackE }), MT = M(PAL.trim, { bump: 0.08, pat: 'hammered', ps: 18, e: HE_ === 'hoa' && AL >= 3 ? hex3(PAL.glow).map((v) => v * 0.35) : null }), MTd = M(PAL.trim, { bump: 0.05, out: false });
   const ACC = PAL.accent ? M(PAL.accent, { pat: HE_ === 'bang' || HE_ === 'moc' ? 'fur' : HE_ === 'tho' ? 'chitin' : 'hide', ps: HE_ === 'tho' ? 10 : 22 }) : MT;
   const GLW = PAL.glow && AL >= 4 ? hex3(PAL.glow) : null;
-  const pz = 0.42 + bob - crouch;
-  // ---- chân + ủng (thế đứng trước/sau khi ra đòn) ----
+  // ================= NỮ THỢ SĂN v3 — chân dài, tóc/trang phục tuỳ chọn =================
+  const SM = p.look === 'smith', BW = SM ? 1.24 : 1, LIFT = SM ? 0.12 : 0.16;
+  const LK = lookOf(p), OCc = LK.OC;
+  const LG = (g) => (g ? [g[0], g[1], g[2] + LIFT] : g);
+  const pz = (SM ? 0.56 : 0.68) + bob - crouch;
+  const rest = (!moving && !dashing && p.state === 'free' && !(VP.hb > 0.5 && (w === 'gs' || w === 'hm')) && w !== 'bw') ? 1 : 0;
+  p._rest = (p._rest || 0) + (rest - (p._rest || 0)) * (opt.preview ? 1 : 0.08); const RK = SM ? 0 : p._rest;
+  const breath = Math.sin(T0 * 0.045) * 0.004;
+  const SKIN = SM ? '#d9a07a' : '#f6d3b6';
+  const MSK = M(SKIN, { pat: 'skin', bump: 0 }), MSK2 = M(SM ? '#c08460' : '#ecbd9e', { pat: 'skin', bump: 0 });
+  const CL = (c, o = {}) => M(c, Object.assign({ pat: 'cloth', ps: 30, bump: 0.02 }, o));
+  const LT = (c, o = {}) => M(c, Object.assign({ pat: 'leather', ps: 48, bump: 0.1 }, o));
+  const MCO = CL(SM ? '#5a4634' : OCc.main), MCOD = CL(SM ? '#46362a' : OCc.dark), MTR = CL(SM ? '#a08458' : OCc.trim, { out: false }), MACC = CL(OCc.acc);
+  const MLEG = CL(SM ? '#3a3028' : '#2a2729'), MBOOT = LT('#5a3922'), MBOOTL = LT('#7e5636'), MCOR = LT('#3a2414'), MSTRAP = LT('#4c2f19'), GOLD = M('#d6b264', { pat: 'hammered', ps: 40, bump: 0.05 });
+  const MSKIRT = LT('#5e3c24'), MBL = CL('#e8dcc4');
+  const HAIRC = SM ? ['#3a3530', '#4a443e'] : [LK.HC[1], LK.HC[2]];
+  const MH = M(HAIRC[0], { pat: 'hair', ps: 70, bump: 0 }), MHV = M(HAIRC[0], { pat: 'hairv', ps: 70, bump: 0 }), MH2 = M(HAIRC[1], { pat: 'hair', ps: 70, bump: 0 });
+  // ---- thân: mặt cắt theo độ cao (z so với hông, tâm trước/sau, nửa rộng, nửa dày) ----
+  const TST = SM
+    ? [[-0.1, 0, 0.15, 0.12], [-0.02, 0, 0.165, 0.13], [0.06, 0.004, 0.165, 0.135], [0.13, 0.01, 0.17, 0.14], [0.21, 0.016, 0.19, 0.15], [0.27, 0.012, 0.205, 0.145], [0.33, -0.004, 0.2, 0.12], [0.365, -0.01, 0.13, 0.085], [0.39, -0.01, 0.06, 0.05]]
+    : [[-0.1, 0, 0.094, 0.075], [-0.035, 0, 0.115, 0.086], [0.03, 0.003, 0.104, 0.08], [0.1, 0.008, 0.084, 0.068], [0.165, 0.017, 0.097, 0.083 + breath], [0.225, 0.012, 0.115, 0.081 + breath], [0.28, -0.004, 0.124, 0.07], [0.31, -0.01, 0.088, 0.056], [0.335, -0.01, 0.042, 0.036]];
+  const ZT = TST[TST.length - 1][0];
+  const TSI = (z) => { const zz = z - pz; let i = 0; while (i < TST.length - 2 && TST[i + 1][0] < zz) i++; const A = TST[i], B = TST[i + 1], t = clamp((zz - A[0]) / (B[0] - A[0]), 0, 1); return [A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t, A[3] + (B[3] - A[3]) * t]; };
+  const twK = (z) => clamp((z - pz + 0.1) / 0.45, 0, 1);
+  const hipSh = RK * 0.014;
+  const rzT = (q, z) => { const k = twK(z); const q2 = rz(q, k); return [q2[0], q2[1] + hipSh * (1 - k), q2[2]]; };
+  const TS = (z, a, m = 0.006) => { const [cx, w0, h0] = TSI(z); const ca = Math.cos(a), sa = Math.sin(a); const e = 2 / 2.4, sx = Math.sign(ca) * Math.pow(Math.abs(ca), e), sy = Math.sign(sa) * Math.pow(Math.abs(sa), e); return rzT([cx + sx * (h0 + m), sy * (w0 + m), z], z); };
+  const tpart = (z0, z1, mat, pad, o = {}) => { const n = 8, zs = Array.from({ length: n }, (_, i) => z0 + ((z1 - z0) * i) / (n - 1)), S = zs.map(TSI); E.loft(zs.map((z, i) => rzT([S[i][0], 0, z], z)), mat, Object.assign({ sub: 0, w: S.map((q) => q[1] + pad), h: S.map((q) => q[2] + pad), r: 1, seg: 22, sec: SEC.sup(22, 2.4), up: [Math.cos(twist), Math.sin(twist), 0], cap0: false, cap1: false }, o)); };
+  const ring = (z, pad, mat, r = 0.0045, tilt = 0) => E.loft(Array.from({ length: 22 }, (_, i) => TS(z + tilt * Math.sin((i / 22) * TAU), (i / 22) * TAU, pad)), mat, { loop: true, sub: 0, r, seg: 5 });
+  // ---- chân: thon dài, ủng cao dưới gối ----
+  const knees = {};
   for (const s of [-1, 1]) {
-    const phs = ph + (s > 0 ? Math.PI : 0);
-    const st0 = VP.stance * (s > 0 ? 0.13 : -0.11);
-    const fx = Math.sin(phs) * 0.17 * mf + (dashing ? -0.12 : 0) + st0, fz = Math.max(0, Math.cos(phs)) * 0.09 * mf;
-    const hip = [0, s * 0.1, pz], ank = [fx, s * (0.115 + VP.stance * 0.03 + crouch * 0.5), 0.1 + fz];
-    const knee = ik2(hip, ank, 0.18, 0.19, [1, s * 0.15, 0.1]);
-    E.loft([hip, knee, ank], HC.pants, { sub: 3, r: [0.078, 0.062, 0.052], seg: 10, sec: SEC.sup(10, 2.3), up: [1, 0, 0], bulge: bulgeAt(0.2, 0.2, 0.12), ridges: { n: 4, d: 0.04, tw: 0.4, p: 6, dark: 0.18 } });
-    if (AL >= 3) E.plate(v3.add(knee, [0.02, 0, 0.01]), frameDir([1, 0, -0.2], [0, 0, 1]), 0.05, 0.06, 0.06, -1.2, 1.2, -60 * DEG3, 60 * DEG3, 0.015, MSD, { rim: MT, nu: 5, nv: 3, noInner: true });
-    const shaftTop = v3.add(ank, [0, 0, AL >= 1 ? 0.13 : 0.09]);
-    E.loft([shaftTop, ank], AL >= 2 ? PAL.plateD : HC.boot, { sub: 0, r: [0.066, 0.06], seg: 10, up: [1, 0, 0] });
-    E.loft([v3.add(shaftTop, [0, 0, 0.025]), v3.add(shaftTop, [0, 0, -0.02])], AL >= 2 ? PAL.trim : HC.cuff, { sub: 0, r: [0.078, 0.074], seg: 10, up: [1, 0, 0], ridges: { n: 5, d: 0.08, p: 4, dark: 0.25 } });
-    const heel = v3.add(ank, [-0.06, 0, -0.06]), toe = v3.add(ank, [0.13, 0, -0.065]);
-    E.loft([heel, v3.add(ank, [0.03, 0, -0.04]), toe], HC.boot, { sub: 3, r: [0.055, 0.06, 0.035], w: 1, h: 0.85, sec: SEC.sup(10, 3), up: [0, 0, 1], cap0: true });
-    E.loft([v3.add(heel, [-0.005, 0, -0.035]), v3.add(toe, [0.012, 0, -0.03])], '#1e140a', { sub: 0, r: [0.06, 0.042], w: 1.05, h: 0.28, sec: SEC.sup(10, 3.5), up: [0, 0, 1] });
-    if (AL >= 4) E.plate(v3.add(ank, [0.07, 0, -0.01]), frameOf(0, -0.3), 0.06, 0.055, 0.04, -1.3, 1.3, 0, 80 * DEG3, 0.012, MS, { rim: MT, nu: 6, nv: 3, noInner: true });
+    const phs = ph + (s > 0 ? Math.PI : 0), st0 = VP.stance * (s > 0 ? 0.14 : -0.12);
+    const relax = s < 0 ? RK : 0; // chân phải chùng nhẹ khi đứng nghỉ
+    const fx = Math.sin(phs) * 0.22 * mf + (dashing ? -0.12 : 0) + st0 + relax * 0.05, fz = Math.max(0, Math.cos(phs)) * 0.11 * mf + relax * 0.02;
+    const hip = [0, s * 0.06 * BW + hipSh, pz - 0.03], ank = [fx, s * (0.074 + VP.stance * 0.03 + crouch * 0.5) * BW + hipSh * 0.3 - relax * 0.012 * s, 0.075 + fz];
+    const L1 = SM ? 0.25 : 0.31, L2 = SM ? 0.25 : 0.3;
+    const knee = ik2(hip, ank, L1, L2, [1, s * 0.08 - relax * s * 0.25, 0.06]); knees[s] = knee;
+    E.loft([hip, v3.lerp(hip, knee, 0.4), knee], MLEG, { sub: 3, r: [0.06 * BW, 0.053 * BW, 0.038 * BW], seg: 14, up: [1, 0, 0] });
+    E.loft([knee, v3.lerp(knee, ank, 0.32), v3.lerp(knee, ank, 0.75), ank], MLEG, { sub: 3, r: [0.037 * BW, 0.043 * BW, 0.033 * BW, 0.027 * BW], seg: 14, up: [1, 0, 0] });
+    const bl = (k) => v3.lerp(ank, knee, k);
+    const bootM = AL >= 2 ? M(PAL.plateD, { pat: PAL.pat, ps: PAL.ps * 1.6, e: crackE, bump: 0.15 }) : MBOOT;
+    E.loft([bl(0.86), bl(0.62), bl(0.3), bl(0.0)], bootM, { sub: 3, r: [0.047 * BW, 0.048 * BW, 0.04 * BW, 0.034 * BW], seg: 14, up: [1, 0, 0] });
+    E.loft([bl(0.95), bl(0.82)], AL >= 2 ? M(PAL.trim, { bump: 0.05 }) : MBOOTL, { sub: 0, r: [0.055 * BW, 0.051 * BW], seg: 14, up: [1, 0, 0] });
+    for (const k of [0.24, 0.5]) { E.loft([bl(k - 0.025), bl(k + 0.025)], MCOR, { sub: 0, r: (k < 0.3 ? 0.0425 : 0.047) * BW, seg: 14, up: [1, 0, 0] }); E.dot(v3.add(bl(k), [0.004, s * 0.044 * BW, 0]), 0.008, GOLD, { flatten: 0.6 }); }
+    if (AL >= 3) E.plate(v3.add(knee, [0.028, 0, 0.012]), frameDir([1, 0, -0.2], [0, 0, 1]), 0.034, 0.042, 0.045, -1.2, 1.2, -60 * DEG3, 60 * DEG3, 0.011, MSD, { rim: MT, nu: 5, nv: 3, noInner: true });
+    const heel = v3.add(ank, [-0.04, 0, -0.046]), toe = v3.add(ank, [0.108, 0, -0.054]);
+    E.loft([heel, v3.add(ank, [0.03, 0, -0.024]), toe], AL >= 2 ? M(PAL.plateD, { bump: 0.1 }) : MBOOT, { sub: 3, r: [0.036, 0.04, 0.024], w: 1, h: 0.8, sec: SEC.sup(12, 3), up: [0, 0, 1], cap0: true });
+    E.loft([v3.add(heel, [-0.004, 0, -0.027]), v3.add(toe, [0.008, 0, -0.022])], '#1c130b', { sub: 0, r: [0.039, 0.027], w: 1.05, h: 0.24, sec: SEC.sup(12, 3.5), up: [0, 0, 1], bump: 0.05 });
+    if (AL >= 4) E.plate(v3.add(ank, [0.055, 0, -0.01]), frameOf(0, -0.3), 0.046, 0.04, 0.03, -1.3, 1.3, 0, 80 * DEG3, 0.009, MS, { rim: MT, nu: 6, nv: 3, noInner: true });
   }
-  // ---- thân áo ----
-  const tor = [[0, 0, pz - 0.06], [0, 0, pz + 0.08], [0.01, 0, pz + 0.26], [-0.005, 0, pz + 0.4], [-0.01, 0, pz + 0.49]].map((q, i) => rz(q, i / 4));
-  E.loft(tor, AL === 0 ? '#8a6a4a' : HC.tunic, { sub: 3, w: [0.17, 0.158, 0.195, 0.205, 0.12], h: [0.135, 0.125, 0.145, 0.14, 0.09], seg: 14, sec: SEC.sup(14, 2.6), up: [Math.cos(twist), Math.sin(twist), 0], ridges: { n: 6, d: 0.035, p: 5, dark: 0.18 }, cap0: true });
-  // vạt quanh hông: da → kim loại theo bậc
-  if (AL >= 1) for (let k = -2; k <= 2; k++) { const a = k * 0.55; const c0 = [Math.cos(a) * 0.17, Math.sin(a) * 0.145, pz + 0.02]; const out = [Math.cos(a), Math.sin(a), 0]; E.ext('flap', () => bzPath([[[0, -0.5], [0.0, -0.5], [1, -0.42]], [[1, -0.42], [1.12, 0], [1, 0.42]], [[1, 0.42], [0, 0.5], [0, 0.5]]], 4), 1, 0.2, c0, v3.norm(v3.add([0, 0, -1], v3.mul(out, 0.28))).map((v) => v * (0.15 + AL * 0.012)), [-Math.sin(a) * 0.075, Math.cos(a) * 0.075, 0], v3.mul(out, 0.016), AL >= 3 ? (k ? MS : MSD) : k ? HC.leather : HC.tunicD); }
-  const beltPts = Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * TAU; return rz([Math.cos(a) * 0.178, Math.sin(a) * 0.14, pz + 0.075], 0.15); });
-  E.loft(beltPts, HC.belt, { loop: true, sub: 0, r: 1, w: 0.024, h: 0.04, sec: SEC.sup(8, 3), up: [0, 0, 1] });
-  E.ext('buckle', () => [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]], 1, 0.25, rz([0.19, 0, pz + 0.075], 0.15), [0, 0, 0.07], rz([0, 0.07, 0]), rz([0.018, 0, 0]), AL >= 1 ? MT : '#8a7a60');
+  // ---- thân + trang phục ----
+  const isJ = !SM && LK.outfit === 'jacket';
+  if (SM) {
+    tpart(pz - 0.1, pz + ZT, MCO, 0, { cap0: true, cap1: true });
+    E.surf(5, 5, (t, u) => rz([0.17 + t * 0.03, (u - 0.5) * 0.3, pz + 0.33 - t * 0.55], 0.5), LT('#6a4a2a'), { tl: 2, ul: 2 });
+  } else {
+    tpart(pz - 0.1, pz + 0.07, MLEG, 0, { cap0: true });
+    if (isJ) {
+      // áo ôm tới hông, nẹp viền + cúc
+      tpart(pz + 0.035, pz + ZT, MCO, 0.006, { cap1: true });
+      ring(pz + 0.04, 0.009, MTR, 0.0055);
+      for (let k = 0; k < 4; k++) E.dot(TS(pz + 0.27 - k * 0.05, 0.0, 0.009), 0.0058, GOLD, { flatten: 0.5 });
+      // khăn quàng quanh cổ + nút thắt + hai đuôi khăn bay
+      E.loft(Array.from({ length: 18 }, (_, i) => { const a = (i / 18) * TAU; return rzT([-0.006 + Math.cos(a) * 0.044, Math.sin(a) * 0.05, pz + 0.333 - Math.max(0, Math.cos(a)) * 0.014], pz + 0.33); }), MACC, { loop: true, sub: 0, r: 0.017, w: 1, h: 0.75, seg: 10 });
+      const kn = rzT([0.03, 0.03, pz + 0.317], pz + 0.32);
+      E.blob(kn, frameOf(twist + 0.6), 0.016, 0.016, 0.015, MACC, { rings: 6, seg: 10, rough: 0 });
+      for (const q of [0, 1]) { const sw = Math.sin(T0 * 0.09 + q * 1.3) * 0.01; const t1 = v3.add(kn, [0.022 + wl[0] * 12, 0.004 + q * 0.014 + wl[1] * 12 + sw, -0.045]), t2 = v3.add(kn, [0.03 + wl[0] * 30, 0.008 + q * 0.024 + wl[1] * 30 + sw * 2, -0.095 + q * 0.018]); E.loft([kn, t1, t2], MACC, { sub: 3, r: [0.011, 0.013, 0.012], w: 1.4, h: 0.4, seg: 8, sec: SEC.sup(8, 3), up: [1, 0, 0] }); }
+      // thắt lưng trễ hông + túi + dao găm
+      const bz = pz + 0.035;
+      E.loft(Array.from({ length: 22 }, (_, i) => { const a = (i / 22) * TAU; return TS(bz + 0.018 * Math.sin(a), a, 0.012); }), MSTRAP, { loop: true, sub: 0, r: 1, w: 0.008, h: 0.022, seg: 6, sec: SEC.sup(6, 3), up: [0, 0, 1] });
+      E.ext('buckle', () => [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]], 1, 0.25, TS(bz - 0.005, -0.3, 0.02), [0, 0, 0.034], rzT([0, 0.03, 0], bz), rzT([0.008, 0, 0], bz), GOLD);
+      for (const s of [-1, 1]) { const pc = TS(bz - 0.025 + s * 0.012, s * 1.45, 0.03); const fr2 = frameOf(twist * twK(bz) + s * 1.45); E.blob(pc, fr2, 0.024, 0.032, 0.03, LT('#6a4426'), { rings: 6, seg: 10, rough: 0 }); E.blob(v3.add(pc, [0, 0, 0.022]), fr2, 0.027, 0.035, 0.01, LT('#4c2f19'), { rings: 5, seg: 10, rough: 0 }); E.dot(v3.madd(v3.add(pc, [0, 0, 0.015]), fr2.F, 0.026), 0.005, GOLD, { flatten: 0.6 }); }
+      { const d0 = TS(bz - 0.02, -2.2, 0.025); E.loft([d0, v3.add(d0, rzT([-0.02, -0.008, -0.1], bz))], LT('#3a2414'), { sub: 0, r: [0.012, 0.007], w: 1.5, h: 0.6, seg: 6, up: [1, 0, 0] }); E.loft([d0, v3.add(d0, rzT([0.01, 0.003, 0.045], bz))], LT('#6a4a2a'), { sub: 0, r: 0.008, seg: 6 }); E.dot(v3.add(d0, rzT([0.012, 0.004, 0.05], bz)), 0.008, GOLD); }
+      // váy da xẻ trước: trước ngắn, sau dài
+      const R6 = 6, C6 = 19, a0 = 0.26, a1 = TAU - 0.26;
+      const skirt = (t, u) => {
+        const a = a0 + (a1 - a0) * u, ca = Math.cos(a), sa = Math.sin(a), z0 = bz + 0.018 * sa - 0.004, [cx, w0, h0] = TSI(z0);
+        const len = 0.16 + 0.12 * (1 - ca) / 2, fl = 1 + 0.3 * Math.sqrt(t), kn2 = knees[sa >= 0 ? 1 : -1];
+        const push = kn2 ? kn2[0] * t * 0.8 * (0.4 + 0.6 * Math.abs(ca)) : 0, sw = Math.sin(T0 * 0.07 + u * 4) * 0.006 * t;
+        return rzT([cx + ca * (h0 + 0.016) * fl + push + wl[0] * 50 * t * t + sw, sa * (w0 + 0.016) * fl + wl[1] * 50 * t * t, z0 - len * t], z0);
+      };
+      E.surf(R6, C6, skirt, MSKIRT, { shade: (t, u) => 1 - 0.18 * Math.pow(Math.abs(Math.sin(u * Math.PI * 6)), 2) * t, tl: 2, ul: 4 });
+      E.loft(Array.from({ length: C6 }, (_, j) => skirt(1, j / (C6 - 1))), MTR, { sub: 2, r: 0.0055, seg: 6 });
+    } else {
+      // áo khoác dài + corset + vạt dài
+      tpart(pz + 0.04, pz + ZT, MCO, 0.005, { cap1: true });
+      const clos = (zz) => 0.6 * clamp((zz - 0.13) / 0.2, 0, 1) - 0.1;
+      E.loft([0.32, 0.29, 0.25, 0.21, 0.17, 0.14].map((zz) => TS(pz + zz, clos(zz), 0.007)), MTR, { sub: 2, r: 0.0068, w: 1.6, h: 0.5, seg: 6, up: [0, 0, 1] });
+      for (let k = 0; k < 4; k++) { const zz = 0.29 - k * 0.045; E.dot(TS(pz + zz, clos(zz) - 0.16, 0.009), 0.0058, GOLD, { flatten: 0.5 }); }
+      const strapPts = Array.from({ length: 22 }, (_, i) => { const a = (i / 22) * TAU; return TS(pz + 0.18 + 0.1 * Math.sin(a), a, 0.012); });
+      E.loft(strapPts, MSTRAP, { loop: true, sub: 0, r: 0.009, w: 0.55, h: 1.7, seg: 6, up: [0, 0, 1] });
+      { const zA = pz + 0.05, zB = pz + 0.13; tpart(zA, zB, MCOR, 0.012); ring(zA, 0.015, MTR); ring(zB, 0.015, MTR);
+        for (let k = 0; k < 3; k++) { const z0 = zA + 0.013 + k * 0.022; for (const sd of [-1, 1]) E.loft([TS(z0, sd * 0.14, 0.016), TS(z0 + 0.02, -sd * 0.14, 0.016)], MTR, { sub: 0, r: 0.0026, seg: 4, out: false }); }
+        for (const s of [-1, 1]) { const pc = TS(pz + 0.06, s * 1.35, 0.034); const fr2 = frameOf(twist * twK(pz + 0.06) + s * 1.35); E.blob(pc, fr2, 0.024, 0.032, 0.03, LT('#6a4426'), { rings: 6, seg: 10, rough: 0 }); E.blob(v3.add(pc, [0, 0, 0.023]), fr2, 0.027, 0.035, 0.01, LT('#4c2f19'), { rings: 5, seg: 10, rough: 0 }); } }
+      const R6 = 6, C6 = 15, a0 = 0.42, a1 = TAU - 0.42, len = 0.36;
+      const skirt = (t, u) => {
+        const a = a0 + (a1 - a0) * u, z0 = pz + 0.05, [cx, w0, h0] = TSI(z0), sa = Math.sin(a), ca = Math.cos(a);
+        const fl = 1 + 0.36 * Math.sqrt(t), kn2 = knees[sa >= 0 ? 1 : -1];
+        const push = kn2 ? kn2[0] * t * 0.85 * (0.4 + 0.6 * Math.abs(ca)) : 0, sw = Math.sin(T0 * 0.07 + u * 4) * 0.008 * t;
+        return rzT([cx + ca * (h0 + 0.015) * fl + push + wl[0] * 55 * t * t + sw, sa * (w0 + 0.015) * fl + wl[1] * 55 * t * t, z0 - len * t + Math.max(0, -ca) * 0.012 * t], z0);
+      };
+      E.surf(R6, C6, skirt, MCO, { shade: (t, u) => 1 - 0.16 * Math.pow(Math.abs(Math.sin(u * Math.PI * 5)), 2) * t, tl: 2, ul: 4 });
+      E.loft(Array.from({ length: C6 }, (_, j) => skirt(1, j / (C6 - 1))), MTR, { sub: 2, r: 0.0065, seg: 6 });
+      for (const u of [0, 1]) E.loft(Array.from({ length: R6 }, (_, i) => skirt(i / (R6 - 1), u)), MTR, { sub: 2, r: 0.006, seg: 6 });
+      // cổ đứng
+      { const z0 = pz + 0.31, z1 = pz + 0.348; E.loft([rzT([-0.012, 0, z0], z0), rzT([-0.008, 0, z1], z1)], MCO, { sub: 0, w: [0.052, 0.047], h: [0.047, 0.043], r: 1, seg: 16, sec: SEC.sup(16, 2.2), up: [Math.cos(twist), Math.sin(twist), 0], cap0: false, cap1: false });
+        E.loft(Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * TAU; return rzT([-0.008 + Math.cos(a) * 0.046, Math.sin(a) * 0.05, z1], z1); }), MTR, { loop: true, sub: 0, r: 0.0042, seg: 5 }); }
+    }
+  }
+  // tassets kim loại cho giáp bậc cao
+  if (AL >= 3) for (let k = -2; k <= 2; k++) { const a = k * 0.62; const c0 = [Math.cos(a) * 0.122 * BW, Math.sin(a) * 0.104 * BW, pz + 0.03]; const out = [Math.cos(a), Math.sin(a), 0]; E.ext('flap', () => bzPath([[[0, -0.5], [0.0, -0.5], [1, -0.42]], [[1, -0.42], [1.12, 0], [1, 0.42]], [[1, 0.42], [0, 0.5], [0, 0.5]]], 4), 1, 0.2, rz(c0, 0.2), rz(v3.norm(v3.add([0, 0, -1], v3.mul(out, 0.32))).map((v) => v * (0.13 + AL * 0.01)), 0.2), rz([-Math.sin(a) * 0.05, Math.cos(a) * 0.05, 0], 0.2), rz(v3.mul(out, 0.012), 0.2), k ? MS : MSD); }
   // ---- giáp ngực ----
   if (AL >= 1) {
-    const chestC = rz([0.012, 0, pz + 0.25], 0.7), cfr = frameOf(twist * 0.7);
+    const chestC = rz([0.016, 0, pz + 0.19], 0.7), cfr = frameOf(twist * 0.7);
     const runes = GLW ? (u, v) => (Math.abs(Math.sin(u * 7)) < 0.12 && v > -0.2 && v < 0.8 ? 1 : 0) : null;
-    const cp = E.plate(chestC, cfr, 0.17, 0.245, 0.215, -78 * DEG3, 78 * DEG3, -28 * DEG3, 62 * DEG3, 0.028, GLW ? M(PAL.plate, { bump: 0.12, gc: GLW }) : MS, { rim: MSD, nu: 10, nv: 6, noInner: true, glow: runes, shade: (u, v) => 1 + 0.15 * Math.max(0, Math.sin(v)) - 0.12 * Math.pow(Math.abs(Math.sin(u * 2.2)), 10) });
-    if (AL >= 2) E.loft(Array.from({ length: 6 }, (_, i) => cp(0, (-22 + i * 15) * DEG3, 1.03)), MSD, { sub: 2, r: 0.016, sec: SEC.keel(6, 0.6, 0.3), up: cfr.F });
-    if (AL >= 2) for (const u of [-70, 70]) for (const v of [0, 40]) E.dot(cp(u * DEG3, v * DEG3, 1.04), 0.014, MTd, { flatten: 0.6 });
-    E.loft(Array.from({ length: 7 }, (_, i) => cp((-70 + i * (140 / 6)) * DEG3, 60 * DEG3, 1.02)), MT, { sub: 2, r: 0.012, seg: 6, up: [0, 0, 1] });
-    // biểu tượng hệ trên ngực (bậc III)
-    if (GLW) E.ext('emb' + AV.he, AV.he === 'moc' ? SH.leaf : AV.he === 'thuy' ? SH.fin : SH.tri, 1, 0.2, cp(0, 18 * DEG3, 1.05), [0, 0, 0.07], v3.mul(cfr.S, 0.05), v3.mul(cfr.F, 0.01), M('#ffffff', { e: GLW.map((v) => v * 0.9), out: false }));
-  } else {
-    // áo vải: khăn quàng cổ
-    E.loft(Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * TAU; return rz([Math.cos(a) * 0.13, Math.sin(a) * 0.12, pz + 0.47 - (Math.cos(a) > 0 ? 0.02 : 0)], 1); }), '#a8442e', { loop: true, sub: 0, r: 1, w: 0.04, h: 0.05, seg: 8, ridges: { n: 4, d: 0.15, p: 4, dark: 0.3 } });
+    const cp = E.plate(chestC, cfr, 0.1 * BW, 0.136 * BW, 0.125, -74 * DEG3, 74 * DEG3, -32 * DEG3, 56 * DEG3, 0.015, GLW ? M(PAL.plate, { bump: 0.1, gc: GLW }) : MS, { rim: MSD, nu: 12, nv: 7, noInner: true, glow: runes, shade: (u, v) => 1 + 0.15 * Math.max(0, Math.sin(v)) - 0.12 * Math.pow(Math.abs(Math.sin(u * 2.2)), 10) });
+    if (AL >= 2) E.loft(Array.from({ length: 6 }, (_, i) => cp(0, (-24 + i * 14) * DEG3, 1.03)), MSD, { sub: 2, r: 0.0095, sec: SEC.keel(6, 0.6, 0.3), up: cfr.F });
+    if (AL >= 2) for (const u of [-64, 64]) for (const v of [0, 34]) E.dot(cp(u * DEG3, v * DEG3, 1.04), 0.0075, MTd, { flatten: 0.6 });
+    E.loft(Array.from({ length: 7 }, (_, i) => cp((-66 + i * 22) * DEG3, 54 * DEG3, 1.02)), MT, { sub: 2, r: 0.0065, seg: 6, up: [0, 0, 1] });
+    if (GLW) E.ext('emb' + AV.he, AV.he === 'moc' ? SH.leaf : AV.he === 'thuy' ? SH.fin : SH.tri, 1, 0.2, cp(0, 14 * DEG3, 1.05), [0, 0, 0.042], v3.mul(cfr.S, 0.03), v3.mul(cfr.F, 0.007), M('#ffffff', { e: GLW.map((v) => v * 0.9), out: false }));
   }
-  // ---- giáp vai ----
+  // ---- vai ----
   const shoulders = [];
   for (const s of [-1, 1]) {
-    const sc = rz([-0.01, s * 0.255, pz + 0.39], 1);
+    const sc = rz([-0.01, s * 0.142 * BW, pz + 0.282 + (s > 0 ? RK * 0.006 : -RK * 0.006)], 1);
     shoulders.push(sc);
     if (AL < 1) continue;
     const sfr = frameDir(rz([1, 0, 0]), v3.norm([0, s * 0.5, 1]));
-    if (HE_ === 'tho' && AL >= 2) { for (let k = 0; k < 2 + (AL >= 3 ? 1 : 0); k++) E.plate(v3.madd(v3.madd(sc, sfr.U, 0.02 - k * 0.05), sfr.S, s * k * 0.03), sfr, 0.15 - k * 0.005, 0.16, 0.12, -2.2, 2.2, 0, 80 * DEG3, 0.025, ACC, { rim: M('#5a4428'), nu: 10, nv: 3, noInner: true }); }
-    else if (AL >= 3) E.plate(v3.madd(sc, sfr.U, -0.04), sfr, 0.15, 0.15, 0.12, 0, TAU, -20 * DEG3, 22 * DEG3, 0.022, MSD, { rim: MT, nu: 12, nv: 2, noInner: true });
-    const dp = E.plate(sc, sfr, 0.135 + AL * 0.006, 0.135 + AL * 0.006, 0.115 + (HE_ === 'hoa' && AL >= 3 ? 0.04 : 0), 0, TAU, 12 * DEG3, 90 * DEG3, 0.022, HE_ === 'hoa' && AL >= 3 ? M('#2a201e', { pat: 'rock', ps: 10, e: hex3(PAL.glow).map((v) => v * 0.4) }) : MS, { rim: MSD, nu: 12, nv: 4, noInner: true, lump: HE_ === 'hoa' && AL >= 3 ? (u, v) => 0.05 * Math.sin(u * 6) : null });
-    if (HE_ === 'hoa' && AL >= 3) E.blob(dp(0, 88 * DEG3, 1.0), sfr, 0.035, 0.035, 0.012, '#ffb347', { e: hex3(PAL.glow).map((v) => v * 1.1), out: false, pat: 'none' });
-    if (HE_ === 'moc' && AL >= 2) E.blob(dp(0.3, 60 * DEG3, 1.0), sfr, 0.08, 0.1, 0.04, ACC, { rough: 0.3, rings: 5, seg: 9 });
-    if (AL >= 2) for (let k = 0; k < 3; k++) E.dot(dp((k / 3) * TAU + 0.4, 38 * DEG3, 1.04), 0.013, MTd, { flatten: 0.6 });
-    // gai/đồ trang trí vai theo hệ ở bậc III
+    const k7 = 0.6;
+    if (HE_ === 'tho' && AL >= 2) { for (let k = 0; k < 2 + (AL >= 3 ? 1 : 0); k++) E.plate(v3.madd(v3.madd(sc, sfr.U, 0.014 - k * 0.03), sfr.S, s * k * 0.017), sfr, 0.09 - k * 0.004, 0.094, 0.073, -2.2, 2.2, 0, 80 * DEG3, 0.015, ACC, { rim: M('#5a4428'), nu: 10, nv: 3, noInner: true }); }
+    else if (AL >= 3) E.plate(v3.madd(sc, sfr.U, -0.024), sfr, 0.09, 0.09, 0.073, 0, TAU, -20 * DEG3, 22 * DEG3, 0.014, MSD, { rim: MT, nu: 12, nv: 2, noInner: true });
+    const dp = E.plate(v3.madd(sc, sfr.U, 0.006), sfr, (0.135 + AL * 0.006) * k7, (0.135 + AL * 0.006) * k7, (0.115 + (HE_ === 'hoa' && AL >= 3 ? 0.04 : 0)) * k7, 0, TAU, 12 * DEG3, 90 * DEG3, 0.014, HE_ === 'hoa' && AL >= 3 ? M('#2a201e', { pat: 'rock', ps: 10, e: hex3(PAL.glow).map((v) => v * 0.4) }) : MS, { rim: MSD, nu: 14, nv: 5, noInner: true, lump: HE_ === 'hoa' && AL >= 3 ? (u, v) => 0.05 * Math.sin(u * 6) : null });
+    if (HE_ === 'hoa' && AL >= 3) E.blob(dp(0, 88 * DEG3, 1.0), sfr, 0.021, 0.021, 0.008, '#ffb347', { e: hex3(PAL.glow).map((v) => v * 1.1), out: false, pat: 'none' });
+    if (HE_ === 'moc' && AL >= 2) E.blob(dp(0.3, 60 * DEG3, 1.0), sfr, 0.046, 0.06, 0.024, ACC, { rough: 0.3, rings: 5, seg: 9 });
+    if (AL >= 2) for (let k = 0; k < 3; k++) E.dot(dp((k / 3) * TAU + 0.4, 38 * DEG3, 1.04), 0.0075, MTd, { flatten: 0.6 });
     if (AL >= 4) {
-      const top = dp(0, 70 * DEG3, 1.0), out = v3.norm(v3.add(sfr.U, v3.mul(sfr.S, s * 0.0)));
-      if (AV.he === 'bang') for (let k = 0; k < 3; k++) E.shard(dp(k * 1.2 - 1.2, 50 * DEG3, 1), v3.add(dp(k * 1.2 - 1.2, 50 * DEG3, 1.0), [0, s * 0.05, 0.14 - Math.abs(k - 1) * 0.04]), 0.025, M(PAL.trim, { a: 0.85, e: GLW.map((v) => v * 0.3) }));
-      else if (AV.he === 'moc') for (let k = 0; k < 3; k++) E.ext('leafS', SH.leaf, 1, 0.18, dp(k * 1.3 - 1.3, 45 * DEG3, 1), [0, s * 0.08, 0.1], [0.05, 0, 0], [0, 0, 0.008], M(PAL.trim));
-      else if (AV.he === 'thuy') E.ext('finS', SH.fin, 1, 0.18, top, [-0.2, 0, 0], [0, s * 0.06, 0.15], [0, 0.008, 0], M(PAL.horn, { a: 0.9, pat: 'hide', ps: 14, e: GLW.map((v) => v * 0.2) }));
-      else E.spike(top, v3.add(top, [-0.04, s * 0.06, 0.12]), 0.03, AV.he === 'hoa' ? M(PAL.horn, { e: GLW.map((v) => v * 0.25) }) : M(PAL.horn), { bend: [0, s * 0.03, 0] });
+      const top = dp(0, 70 * DEG3, 1.0);
+      if (AV.he === 'bang') for (let k = 0; k < 3; k++) E.shard(dp(k * 1.2 - 1.2, 50 * DEG3, 1), v3.add(dp(k * 1.2 - 1.2, 50 * DEG3, 1.0), [0, s * 0.03, 0.085 - Math.abs(k - 1) * 0.026]), 0.015, M(PAL.trim, { a: 0.85, e: GLW.map((v) => v * 0.3) }));
+      else if (AV.he === 'moc') for (let k = 0; k < 3; k++) E.ext('leafS', SH.leaf, 1, 0.18, dp(k * 1.3 - 1.3, 45 * DEG3, 1), [0, s * 0.047, 0.06], [0.03, 0, 0], [0, 0, 0.006], M(PAL.trim));
+      else if (AV.he === 'thuy') E.ext('finS', SH.fin, 1, 0.18, top, [-0.12, 0, 0], [0, s * 0.036, 0.09], [0, 0.006, 0], M(PAL.horn, { a: 0.9, pat: 'hide', ps: 14, e: GLW.map((v) => v * 0.2) }));
+      else E.spike(top, v3.add(top, [-0.026, s * 0.036, 0.074]), 0.018, AV.he === 'hoa' ? M(PAL.horn, { e: GLW.map((v) => v * 0.25) }) : M(PAL.horn), { bend: [0, s * 0.017, 0] });
     }
   }
-  // ---- áo choàng ----
+  // ---- áo choàng (giáp) ----
   if (AL >= 1) {
-    const anchors = Array.from({ length: CAPE_C }, (_, j) => rz([-0.13 - 0.03 * Math.cos((j / (CAPE_C - 1) - 0.5) * Math.PI), 0.21 - (0.42 * j) / (CAPE_C - 1), pz + 0.44], 1));
+    const anchors = Array.from({ length: CAPE_C }, (_, j) => rz([-0.075 - 0.02 * Math.cos((j / (CAPE_C - 1) - 0.5) * Math.PI), (0.13 - (0.26 * j) / (CAPE_C - 1)) * BW, pz + 0.305], 1));
     const CP = capeStep(p, anchors, wl, opt.preview ? 1 : 2);
-    const capeLen = AL >= 4 ? 1 : AL >= 2 ? 0.92 : 0.8;
-    E.surf(CAPE_R, CAPE_C, (t, u) => { const i = Math.round(t * (CAPE_R - 1)), j = Math.round(u * (CAPE_C - 1)); const q = CP[i * CAPE_C + j], a0 = CP[j]; const fold = 0.028 * t * Math.sin(u * Math.PI * 3); return [a0[0] + (q[0] - a0[0]) * capeLen - Math.abs(fold), a0[1] + (q[1] - a0[1]) * capeLen, a0[2] + (q[2] - a0[2]) * capeLen + fold * 0.3]; }, M(PAL.cape, { bump: 0.35, pat: PAL.capePat, ps: PAL.capePs, e: HE_ === 'thuy' && AL >= 2 ? hex3(PAL.glow).map((v) => v * 0.25) : null }), { shade: (t, u) => (1 - 0.22 * Math.pow(Math.abs(Math.sin(u * Math.PI * 3)), 3) * t) * (1 - 0.15 * Math.pow(Math.abs(u - 0.5) * 2, 4)), tl: 2, ul: 2 });
-    E.loft(Array.from({ length: CAPE_C }, (_, j) => { const q = CP[(CAPE_R - 1) * CAPE_C + j], a0 = CP[j]; return v3.add(a0, v3.mul(v3.sub(q, a0), capeLen)); }), GLW ? M(PAL.trim, { e: GLW.map((v) => v * 0.5), out: false }) : MT, { sub: 2, r: 0.012, seg: 5, out: false });
-    for (const s of [-1, 1]) E.blob(rz([0.06, s * 0.2, pz + 0.43], 1), frameOf(twist + s * 0.4), 0.035, 0.035, 0.035, MT, { rings: 5, seg: 8 });
+    const capeLen = AL >= 4 ? 1.12 : AL >= 2 ? 1.04 : 0.92;
+    E.surf(CAPE_R, CAPE_C, (t, u) => { const i = Math.round(t * (CAPE_R - 1)), j = Math.round(u * (CAPE_C - 1)); const q = CP[i * CAPE_C + j], a0 = CP[j]; const fold = 0.02 * t * Math.sin(u * Math.PI * 3); return [a0[0] + (q[0] - a0[0]) * capeLen - Math.abs(fold), a0[1] + (q[1] - a0[1]) * capeLen, a0[2] + (q[2] - a0[2]) * capeLen + fold * 0.3]; }, M(PAL.cape, { bump: 0.15, pat: PAL.capePat, ps: PAL.capePs, e: HE_ === 'thuy' && AL >= 2 ? hex3(PAL.glow).map((v) => v * 0.25) : null }), { shade: (t, u) => (1 - 0.22 * Math.pow(Math.abs(Math.sin(u * Math.PI * 3)), 3) * t) * (1 - 0.15 * Math.pow(Math.abs(u - 0.5) * 2, 4)), tl: 2, ul: 2 });
+    E.loft(Array.from({ length: CAPE_C }, (_, j) => { const q = CP[(CAPE_R - 1) * CAPE_C + j], a0 = CP[j]; return v3.add(a0, v3.mul(v3.sub(q, a0), capeLen)); }), GLW ? M(PAL.trim, { e: GLW.map((v) => v * 0.5), out: false }) : MT, { sub: 2, r: 0.0075, seg: 5, out: false });
+    for (const s of [-1, 1]) E.blob(rz([0.04, s * 0.112 * BW, pz + 0.3], 1), frameOf(twist + s * 0.4), 0.019, 0.019, 0.019, MT, { rings: 5, seg: 8 });
   }
   // ---- chi tiết chiến lợi phẩm theo hệ ----
   if (HE_ === 'bang' && AL >= 2) {
-    // bờm lông sói khoác vai
-    E.loft(Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * TAU; return rz([Math.cos(a) * 0.2 - 0.01, Math.sin(a) * 0.27, pz + 0.45 - (Math.cos(a) > 0.3 ? 0.03 : 0)], 1); }), ACC, { loop: true, sub: 0, r: 1, w: 0.075, h: 0.07, seg: 8, rough: 0.12 });
-    for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; const b0 = rz([Math.cos(a) * 0.24 - 0.01, Math.sin(a) * 0.31, pz + 0.45], 1); E.spike(b0, v3.add(b0, rz([Math.cos(a) * 0.08, Math.sin(a) * 0.08, -0.07], 1)), 0.035, ACC, { sec: SEC.lens(6), flat: false, seg: 6 }); }
+    E.loft(Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * TAU; return rz([Math.cos(a) * 0.106 - 0.01, Math.sin(a) * 0.146, pz + 0.318 - (Math.cos(a) > 0.3 ? 0.02 : 0)], 1); }), ACC, { loop: true, sub: 0, r: 1, w: 0.032, h: 0.028, seg: 8, rough: 0.1 });
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * TAU; const b0 = rz([Math.cos(a) * 0.128 - 0.01, Math.sin(a) * 0.17, pz + 0.318], 1); E.spike(b0, v3.add(b0, rz([Math.cos(a) * 0.034, Math.sin(a) * 0.034, -0.034], 1)), 0.015, ACC, { sec: SEC.lens(6), flat: false, seg: 6 }); }
   }
-  if (HE_ === 'hoa' && AL >= 3) for (let k = 0; k < 3; k++) { const b0 = rz([-0.18, (k - 1) * 0.09, pz + 0.42 - Math.abs(k - 1) * 0.03], 1); E.ext('finBack', SH.fin, 1, 0.15, b0, rz([-0.16, 0, 0], 1), [0, 0, 0.2 - Math.abs(k - 1) * 0.05], rz([0, 0.012, 0], 1), M(PAL.accent, { e: hex3(PAL.glow).map((v) => v * (AL >= 4 ? 0.7 : 0.4)), pat: 'hide', ps: 12 })); }
-  if (HE_ === 'thuy' && AL >= 3) for (let k = 0; k < 4; k++) { const a = Math.PI * 0.6 + (k / 3) * Math.PI * 0.8; const b0 = rz([Math.cos(a) * 0.17, Math.sin(a) * 0.15, pz + 0.04], 0.15); const sw = Math.sin(T0 * 0.08 + k) * 0.03; E.loft([b0, v3.add(b0, [Math.cos(a) * 0.04 + wl[0] * 20, Math.sin(a) * 0.04 + sw, -0.12]), v3.add(b0, [Math.cos(a) * 0.05 + wl[0] * 40, Math.sin(a) * 0.05 + sw * 2, -0.26])], M(PAL.horn, { pat: 'hide', ps: 18, e: hex3(PAL.glow).map((v) => v * 0.2) }), { sub: 3, r: [0.03, 0.02, 0.0], seg: 7 }); }
-  if (HE_ === 'tho' && AL >= 3) for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const b0 = rz([0.12 - k * 0.12, s * 0.17, pz + 0.05], 0.15); E.loft([b0, v3.add(b0, [0.02, s * 0.03, -0.1]), v3.add(b0, [0.05, s * 0.0, -0.16])], ACC, { sub: 3, r: [0.025, 0.018, 0], sec: SEC.claw(), up: [0, 0, 1], flat: true }); }
+  if (HE_ === 'hoa' && AL >= 3) for (let k = 0; k < 3; k++) { const b0 = rz([-0.095, (k - 1) * 0.058, pz + 0.3 - Math.abs(k - 1) * 0.02], 1); E.ext('finBack', SH.fin, 1, 0.15, b0, rz([-0.095, 0, 0], 1), [0, 0, 0.12 - Math.abs(k - 1) * 0.03], rz([0, 0.008, 0], 1), M(PAL.accent, { e: hex3(PAL.glow).map((v) => v * (AL >= 4 ? 0.7 : 0.4)), pat: 'hide', ps: 12 })); }
+  if (HE_ === 'thuy' && AL >= 3) for (let k = 0; k < 4; k++) { const a = Math.PI * 0.6 + (k / 3) * Math.PI * 0.8; const b0 = rz([Math.cos(a) * 0.118, Math.sin(a) * 0.104, pz + 0.02], 0.15); const sw = Math.sin(T0 * 0.08 + k) * 0.025; E.loft([b0, v3.add(b0, [Math.cos(a) * 0.03 + wl[0] * 20, Math.sin(a) * 0.03 + sw, -0.11]), v3.add(b0, [Math.cos(a) * 0.04 + wl[0] * 40, Math.sin(a) * 0.04 + sw * 2, -0.24])], M(PAL.horn, { pat: 'hide', ps: 18, e: hex3(PAL.glow).map((v) => v * 0.2) }), { sub: 3, r: [0.019, 0.013, 0.0], seg: 7 }); }
+  if (HE_ === 'tho' && AL >= 3) for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const b0 = rz([0.08 - k * 0.08, s * 0.118, pz + 0.02], 0.15); E.loft([b0, v3.add(b0, [0.015, s * 0.022, -0.08]), v3.add(b0, [0.035, 0, -0.13])], ACC, { sub: 3, r: [0.016, 0.011, 0], sec: SEC.claw(), up: [0, 0, 1], flat: true }); }
   // ---- vũ khí + tay ----
   const hands = [];
   const elemCol = st.elem ? EL_COL[st.elem] : null;
@@ -314,113 +416,194 @@ function drawHunter3D(p, opt = {}) {
   let tipInfo = null, mesh = null;
   if (w === 'gs' || w === 'hm') {
     const held = VP.hb > 0.5;
-    const G = held ? VP.G : rz(VP.G, 1), D = held ? VP.D : rz(VP.D, 1);
+    const G = held ? LG(VP.G) : rz(LG(VP.G), 1), D = held ? VP.D : rz(VP.D, 1);
     const o = w === 'gs' ? v3.madd(G, D, -0.07) : v3.madd(G, D, 0.1);
     mesh = placeW(o, D, held ? VP.Y : null, 1);
     if (held) { hands.push({ s: -1, at: G, dir: D }, { s: 1, at: v3.madd(G, D, w === 'gs' ? -0.14 : -0.28), dir: D }); tipInfo = { o, D, len: mesh.len }; }
   } else if (w === 'db') {
-    for (const [G, D, Y, s] of [[VP.G, VP.D, VP.Y, -1], [VP.G2, VP.D2, VP.Y2, 1]]) {
-      if (!G) continue;
-      const Gt = rz(G, 0.6); const Dt = rz(D, 0.6);
+    for (const [G0, D, Y, s] of [[VP.G, VP.D, VP.Y, -1], [VP.G2, VP.D2, VP.Y2, 1]]) {
+      if (!G0) continue;
+      const Gt = rz(LG(G0), 0.6); const Dt = rz(D, 0.6);
       mesh = placeW(Gt, Dt, Y ? rz(Y, 0.6) : null, s);
       hands.push({ s, at: Gt, dir: Dt });
       if (s < 0) tipInfo = { o: Gt, D: Dt, len: mesh.len };
       else if (tipInfo) { tipInfo.o2 = Gt; tipInfo.D2 = Dt; }
     }
   } else if (w === 'bw') {
-    const o = [VP.G[0], VP.G[1], VP.G[2] - crouch];
+    const o = [VP.G[0], VP.G[1], VP.G[2] + LIFT - crouch];
     mesh = placeW(o, [1, 0, 0], [0, 1, 0], 1);
     hands.push({ s: -1, at: v3.add(o, [0.03, 0, -0.085]), dir: [0.2, 0, -1] }, { s: 1, at: v3.add(o, [0.3, 0, -0.02]), dir: [0.2, 0, -1] });
     E.loft([[o[0] + 0.47, o[1] - 0.4, o[2] + 0.035], [o[0] + (p.firing > 8 ? 0.4 : 0.06), o[1], o[2] + 0.06], [o[0] + 0.47, o[1] + 0.4, o[2] + 0.035]], '#e8e0c8', { sub: 0, r: 0.005, seg: 4, out: false });
   }
-  // tay: IK; ống tay + bao cổ tay; găng giáp theo bậc
+  // tay liền mạch vai → cổ tay; bàn tay có ngón
   for (const s of [-1, 1]) {
-    const sh = v3.add(shoulders[s > 0 ? 1 : 0], [0, 0, -0.04]);
+    const sh = shoulders[s > 0 ? 1 : 0];
     let h = hands.find((q) => q.s === s);
-    if (!h) { const sw = Math.sin(ph + (s > 0 ? Math.PI : 0)) * 0.12 * mf + (dashing ? -0.12 : 0); h = { at: rz([sw, s * 0.3, pz + 0.04], 1), dir: [0.15, 0, -1] }; }
-    const el = ik2(sh, h.at, 0.2, 0.2, [-0.4, s * 0.8, -0.5]);
-    E.loft([sh, el, h.at], AL === 0 ? '#8a6a4a' : HC.tunic, { sub: 3, r: [0.062, 0.05, 0.046], seg: 10, bulge: bulgeAt(0.25, 0.15, 0.12), ridges: { n: 3, d: 0.05, tw: 0.3, p: 5, dark: 0.15 } });
-    E.loft([v3.lerp(el, h.at, 0.25), v3.lerp(el, h.at, 0.92)], AL >= 2 ? MS : HC.leather, { sub: 0, r: [0.056, 0.052], seg: 10, flat: AL >= 2, sec: AL >= 2 ? SEC.oct() : null, glow: GLW ? (t, a) => (Math.abs(Math.sin(a * 2)) < 0.15 ? 1 : 0) : null, gc: GLW });
-    if (AL >= 1) E.loft([v3.lerp(el, h.at, 0.55), v3.lerp(el, h.at, 0.65)], AL >= 2 ? MT : MSD, { sub: 0, r: 0.06, seg: 8, sec: SEC.oct(), flat: true });
-    if (AL >= 3) E.blob(el, frameDir(v3.sub(h.at, el)), 0.05, 0.055, 0.055, MS, { rings: 5, seg: 8 });
-    if (HE_ === 'moc' && AL >= 3) { const hel = []; const fa = frameDir(v3.sub(h.at, el)); for (let k = 0; k <= 12; k++) { const t = k / 12, a = k * 1.4; hel.push(v3.add(v3.lerp(el, h.at, t), v3.add(v3.mul(fa.S, Math.cos(a) * 0.065), v3.mul(fa.U, Math.sin(a) * 0.065)))); } E.loft(hel, '#2a4a16', { sub: 0, r: 0.011, seg: 5, pat: 'bark', ps: 30 }); for (let k = 2; k < 12; k += 3) E.spike(hel[k], v3.madd(hel[k], v3.norm(v3.sub(hel[k], v3.lerp(el, h.at, k / 12))), 0.04), 0.008, '#d9c9a0', { out: false }); }
-    if (HE_ === 'bang' && AL >= 3) for (let k = 0; k < 3; k++) { const p0 = v3.lerp(el, h.at, 0.2 + k * 0.1); E.spike(p0, v3.add(p0, [-0.06, s * 0.03, -0.02]), 0.02, ACC, { sec: SEC.lens(6), flat: false, seg: 6 }); }
-    const gd = v3.norm(h.dir), ffr = frameDir(v3.norm(v3.sub(h.at, el)), gd);
-    E.blob(v3.madd(h.at, ffr.F, 0.02), ffr, 0.055, 0.048, 0.052, AL >= 4 ? PAL.plateD : HC.glove, { rings: 6, seg: 10, ridges: { n: 4, d: 0.07, p: 6, dark: 0.3 }, front: 1.2, rough: 0.02 });
-    E.spike(v3.madd(h.at, ffr.S, s * 0.035), v3.madd(v3.madd(h.at, ffr.S, s * 0.02), ffr.F, 0.06), 0.02, HC.glove, { flat: false, seg: 6 });
+    if (!h) { const sw = Math.sin(ph + (s > 0 ? Math.PI : 0)) * 0.16 * mf + (dashing ? -0.14 : 0); h = { at: rz([sw + 0.03 + RK * (s < 0 ? 0.03 : -0.01), s * (0.168 + RK * 0.006) * BW, pz - 0.13 + RK * (s < 0 ? 0.03 : 0)], 1), dir: [0.25, -s * 0.15, -1] }; }
+    const el = ik2(sh, h.at, 0.255, 0.235, hands.length ? [-0.4, s * 0.8, -0.5] : [-0.6, s * 0.4, 0]);
+    const fa = v3.norm(v3.sub(h.at, el)), inS = v3.add(sh, rz([0, -s * 0.03, 0.006], 1));
+    const sleeveM = SM ? MSK : MCO;
+    E.loft([inS, sh, v3.lerp(sh, el, 0.5), el, v3.lerp(el, h.at, 0.45)], sleeveM, { sub: 3, r: SM ? [0.05, 0.056, 0.05, 0.042, 0.038] : [0.03, 0.033, 0.031, 0.027, 0.025], seg: 14, cap0: false });
+    if (!SM) { E.loft([v3.lerp(el, h.at, 0.4), v3.lerp(el, h.at, 0.5)], MTR, { sub: 0, r: [0.029, 0.03], seg: 12 }); E.loft([v3.lerp(el, h.at, 0.45), h.at], MSK, { sub: 0, r: [0.023, 0.019], seg: 12 }); }
+    else E.loft([el, h.at], MSK, { sub: 0, r: [0.042, 0.034], seg: 12 });
+    E.loft([v3.lerp(el, h.at, 0.55), v3.lerp(el, h.at, 0.72), v3.lerp(el, h.at, 0.92)], AL >= 2 ? MS : LT('#5a3a20'), { sub: 2, r: SM ? [0.046, 0.045, 0.041] : [0.027, 0.027, 0.023], seg: 12, flat: AL >= 2, sec: AL >= 2 ? SEC.oct() : null, glow: GLW ? (t, a) => (Math.abs(Math.sin(a * 2)) < 0.15 ? 1 : 0) : null, gc: GLW });
+    for (const k of [0.62, 0.84]) E.loft([v3.lerp(el, h.at, k - 0.018), v3.lerp(el, h.at, k + 0.018)], AL >= 2 ? MT : MCOR, { sub: 0, r: SM ? 0.048 : 0.0285, seg: 10 });
+    if (AL >= 3) E.blob(el, frameDir(fa), 0.028, 0.032, 0.032, MS, { rings: 5, seg: 8 });
+    if (HE_ === 'moc' && AL >= 3) { const hel = []; const fr2 = frameDir(fa); for (let k = 0; k <= 12; k++) { const t = k / 12, a = k * 1.4; hel.push(v3.add(v3.lerp(el, h.at, t), v3.add(v3.mul(fr2.S, Math.cos(a) * 0.036), v3.mul(fr2.U, Math.sin(a) * 0.036)))); } E.loft(hel, '#2a4a16', { sub: 0, r: 0.006, seg: 5, pat: 'bark', ps: 30 }); }
+    if (HE_ === 'bang' && AL >= 3) for (let k = 0; k < 3; k++) { const p0 = v3.lerp(el, h.at, 0.2 + k * 0.1); E.spike(p0, v3.add(p0, [-0.038, s * 0.018, -0.012]), 0.012, ACC, { sec: SEC.lens(6), flat: false, seg: 6 }); }
+    // bàn tay: lòng bàn tay (găng hở ngón) + ngón khép cong + ngón cái
+    const gd = v3.norm(h.dir), ffr = frameDir(fa, gd), HS = SM ? 1.3 : 1;
+    const palm = v3.madd(h.at, ffr.F, 0.022 * HS);
+    E.blob(palm, ffr, 0.028 * HS, 0.024 * HS, 0.013 * HS, AL >= 4 ? M(PAL.plateD) : LT(SM ? '#4a3020' : '#3e2818'), { rings: 7, seg: 12, rough: 0 });
+    const f0 = v3.madd(palm, ffr.F, 0.02 * HS), f1 = v3.madd(v3.madd(f0, ffr.F, 0.026 * HS), ffr.U, -0.01 * HS), f2 = v3.madd(v3.madd(f1, ffr.F, 0.008 * HS), ffr.U, -0.022 * HS);
+    E.loft([f0, f1, f2], MSK, { sub: 3, r: [0.0115 * HS, 0.011 * HS, 0.007 * HS], w: 1.9, h: 0.75, seg: 10, sec: SEC.sup(10, 2.4), up: ffr.U });
+    E.loft([v3.madd(palm, ffr.S, s * 0.018 * HS), v3.madd(v3.madd(palm, ffr.S, s * 0.026 * HS), ffr.F, 0.022 * HS), v3.madd(v3.madd(v3.madd(palm, ffr.S, s * 0.016 * HS), ffr.F, 0.04 * HS), ffr.U, -0.012 * HS)], MSK, { sub: 3, r: [0.009 * HS, 0.008 * HS, 0.0055 * HS], seg: 8 });
   }
   // ---- cổ + đầu ----
   const hTw = twist * 0.4;
-  const hz = pz + 0.5;
-  E.loft([rz([-0.01, 0, hz - 0.03], 1), rz([0, 0, hz + 0.08], 1)], HC.skin, { sub: 0, r: 0.06, seg: 8 });
-  const HF = [Math.cos(hTw), Math.sin(hTw), 0], hfr = frameOf(hTw);
-  const HO = (f, s, u) => v3.at([0, 0, hz], hfr, f, s, u);
-  E.loft([HO(0.035, 0, 0.04), HO(0.025, 0, 0.12), HO(0.005, 0, 0.24), HO(-0.01, 0, 0.36), HO(-0.02, 0, 0.47), HO(-0.02, 0, 0.55), HO(-0.02, 0, 0.6)], HC.skin, { sub: 2, w: [0.1, 0.215, 0.275, 0.285, 0.26, 0.17, 0.01], h: [0.12, 0.22, 0.27, 0.28, 0.26, 0.17, 0.01], seg: 16, sec: SEC.sup(16, 2.25), up: HF, cap0: true, bump: 0.15, rough: 0 });
-  for (const s of [-1, 1]) E.blob(HO(-0.03, s * 0.275, 0.24), frameOf(hTw + s * 0.3), 0.045, 0.025, 0.06, '#e8c39c', { rings: 5, seg: 8 });
-  // mắt: nheo lại khi ra đòn
-  const squint = TG.phase === 'strike' || TG.phase === 'charge' ? 0.7 : 1;
+  E.loft([rz([-0.012, 0, pz + 0.3], 1), rz([-0.006, 0, pz + (SM ? 0.39 : 0.37)], 1)], MSK, { sub: 0, r: [SM ? 0.05 : 0.031, SM ? 0.046 : 0.028], seg: 12 });
+  const hfr = frameOf(hTw, SM ? 0.04 : 0.12, SM ? 0 : RK * 0.07 + Math.sin(T0 * 0.02) * 0.015 * RK), HF = hfr.F;
+  const hc0 = rz([0.008, 0, pz + (SM ? 0.4 : 0.352)], 1), HK = SM ? 1.14 : 0.9;
+  const HO = (f, s, u) => v3.at(hc0, hfr, f * HK, s * HK, u * HK);
+  const HU = [0, 0.015, 0.04, 0.07, 0.1, 0.13, 0.16, 0.19, 0.22, 0.245, 0.262, 0.272];
+  const HFo = [0.032, 0.03, 0.022, 0.013, 0.006, 0.0, -0.004, -0.008, -0.011, -0.013, -0.013, -0.013];
+  const HW = SM ? [0.03, 0.05, 0.066, 0.076, 0.08, 0.082, 0.083, 0.082, 0.075, 0.062, 0.042, 0.008] : [0.017, 0.036, 0.054, 0.066, 0.073, 0.077, 0.079, 0.079, 0.074, 0.062, 0.043, 0.008];
+  const HH = SM ? [0.03, 0.055, 0.074, 0.086, 0.092, 0.096, 0.098, 0.098, 0.093, 0.083, 0.06, 0.01] : [0.018, 0.04, 0.061, 0.077, 0.088, 0.093, 0.096, 0.097, 0.094, 0.084, 0.06, 0.01];
+  E.loft(HU.map((u, i) => HO(HFo[i], 0, u)), MSK, { sub: 3, w: HW.map((v) => v * HK), h: HH.map((v) => v * HK), seg: 22, sec: SEC.sup(22, 2.05), up: HF, cap0: true });
+  for (const s of [-1, 1]) E.blob(HO(-0.008, s * 0.078, 0.122), frameOf(hTw + s * 0.25), 0.013 * HK, 0.008 * HK, 0.024 * HK, MSK2, { rings: 5, seg: 8, rough: 0 });
+  // mắt hạnh nhân, lòng đen 2 lớp, mi cong
+  const squint = TG.phase === 'strike' || TG.phase === 'charge' ? 0.62 : 1;
+  const blink = (Math.floor(T0) % 230) < 6 ? 0.12 : 1;
+  const IRIS = SM ? '#4a3a2a' : '#4a6b33', IRIS2 = SM ? '#6a5a44' : '#94b956';
   for (const s of [-1, 1]) {
-    const ec = HO(0.262, s * 0.1, 0.235), n = v3.norm(v3.add(HF, v3.mul(hfr.S, s * 0.32)));
-    const outw = v3.norm(v3.add(v3.mul(hfr.S, s), [0, 0, 0.18]));
-    const Xe = v3.mul(outw, 0.06), Up = v3.norm(v3.cross(n, outw)); const Ye = v3.mul(Up[2] < 0 ? v3.mul(Up, -1) : Up, 0.06 * 0.62 * squint);
-    E.ext('almond', SH.almond, 1, 0.3, ec, Xe, Ye, v3.mul(n, 0.017), '#fbf7f0', { out: false, bump: 0.05 });
-    E.blob(v3.madd(v3.madd(ec, n, 0.012), hfr.S, -s * 0.008), frameDir(n), 0.012, 0.032, 0.042 * squint, HC.iris, { out: false, rings: 5, seg: 10, rough: 0 });
-    E.dot(v3.add(v3.madd(v3.madd(ec, n, 0.022), hfr.S, -s * 0.018), [0, 0, 0.016 * squint]), 0.009, '#ffffff', { e: [0.6, 0.6, 0.6] });
-    E.loft([v3.madd(ec, outw, -0.066), v3.madd(v3.madd(ec, n, 0.01), [0, 0, 1], 0.036 * squint), v3.add(v3.madd(ec, outw, 0.07), [0, 0, 0.018 * squint])], '#2a1408', { sub: 3, r: [0.008, 0.013, 0.006], seg: 6, out: false });
-    const bd = squint < 1 ? -0.015 : 0;
-    E.loft([HO(0.27, s * 0.035, 0.29 + bd * 1.5), HO(0.262, s * 0.1, 0.305 + bd), HO(0.235, s * 0.165, 0.325)], HC.hair, { sub: 3, r: [0.019, 0.015, 0.005], w: 1, h: 0.55, seg: 8, sec: SEC.lens(8), out: false, up: [0, 0, 1] });
+    const ec = HO(0.083, s * 0.031, 0.127), n = v3.norm(v3.add(HF, v3.mul(hfr.S, s * 0.3)));
+    const outw = v3.norm(v3.add(v3.mul(hfr.S, s), v3.mul(hfr.U, 0.16)));
+    const op = squint * blink, Up = v3.norm(v3.cross(n, outw)); const Ue = v3.dot(Up, hfr.U) < 0 ? v3.mul(Up, -1) : Up;
+    const EW = (SM ? 0.017 : 0.0195) * HK;
+    E.ext('almond', SH.almond, 1, 0.3, ec, v3.mul(outw, EW), v3.mul(Ue, EW * 0.62 * op), v3.mul(n, 0.005 * HK), '#fbf7f2', { out: false, bump: 0 });
+    if (op > 0.3) {
+      const ic = v3.madd(v3.madd(ec, n, 0.0035 * HK), hfr.S, -s * 0.0015 * HK);
+      E.blob(ic, frameDir(n, hfr.U), 0.003 * HK, 0.0104 * HK, 0.0118 * op * HK, IRIS, { out: false, rings: 5, seg: 12, rough: 0, bump: 0 });
+      E.blob(v3.madd(v3.madd(ic, hfr.U, -0.0028 * op * HK), n, 0.0012 * HK), frameDir(n, hfr.U), 0.002 * HK, 0.0066 * HK, 0.0062 * op * HK, IRIS2, { out: false, rings: 4, seg: 10, rough: 0, bump: 0 });
+      E.blob(v3.madd(ic, n, 0.0024 * HK), frameDir(n, hfr.U), 0.0016 * HK, 0.0045 * HK, 0.0054 * op * HK, '#120c08', { out: false, rings: 4, seg: 10, rough: 0, bump: 0 });
+      E.dot(v3.madd(v3.madd(v3.madd(ic, n, 0.0042 * HK), hfr.S, s * 0.0038 * HK), hfr.U, 0.0045 * op * HK), 0.0026 * HK, '#ffffff', { e: [0.7, 0.7, 0.7] });
+      E.dot(v3.madd(v3.madd(v3.madd(ic, n, 0.0042 * HK), hfr.S, -s * 0.0036 * HK), hfr.U, -0.0038 * op * HK), 0.0013 * HK, '#ffffff', { e: [0.5, 0.5, 0.5] });
+    }
+    E.loft([v3.madd(ec, outw, -EW * 1.05), v3.madd(v3.madd(ec, n, 0.003 * HK), Ue, EW * 0.6 * op), v3.madd(v3.madd(ec, outw, EW * 0.9), Ue, EW * 0.35 * op), v3.madd(v3.madd(ec, outw, EW * 1.34), Ue, EW * 0.56)], '#24130b', { sub: 3, r: [0.0016 * HK, 0.0036 * HK, 0.0032 * HK, 0.0007 * HK], seg: 5, out: false });
+    if (op > 0.3) E.loft([v3.madd(v3.madd(ec, outw, -EW * 0.6), Ue, -EW * 0.42 * op), v3.madd(v3.madd(ec, n, 0.002 * HK), Ue, -EW * 0.62 * op), v3.madd(v3.madd(ec, outw, EW * 0.9), Ue, -EW * 0.3 * op)], '#8a5a44', { sub: 2, r: [0.0005 * HK, 0.0012 * HK, 0.0005 * HK], seg: 4, out: false });
+    const bd = squint < 1 ? -0.006 : 0;
+    E.loft([HO(0.092, s * 0.011, 0.152 + bd * 1.4), HO(0.091, s * 0.03, 0.161 + bd), HO(0.083, s * 0.05, 0.162), HO(0.071, s * 0.064, 0.154)], SM ? '#2a241e' : HAIRC[0], { sub: 3, r: [SM ? 0.006 : 0.0031, SM ? 0.0058 : 0.0033, SM ? 0.005 : 0.0025, 0.0009].map((v) => v * HK), w: 1, h: 0.55, seg: 6, sec: SEC.lens(6), out: false, up: hfr.U });
   }
-  E.blob(HO(0.29, 0, 0.17), hfr, 0.02, 0.018, 0.022, '#e4b48e', { rings: 5, seg: 8, out: false });
-  // miệng: nghiến răng khi ra đòn, mím khi bình thường
-  if (squint < 1) E.blob(HO(0.262, 0, 0.098), frameDir(HF), 0.008, 0.04, 0.012, '#f6f0e6', { out: false, rings: 4, seg: 8 });
-  E.loft([HO(0.255, -0.035, 0.1), HO(0.268, 0, 0.095), HO(0.255, 0.035, 0.103)], '#7a3a2a', { sub: 2, r: 0.006, seg: 5, out: false });
-  for (const s of [-1, 1]) E.blob(HO(0.23, s * 0.17, 0.15), frameDir(v3.add(HF, v3.mul(hfr.S, s * 0.6))), 0.006, 0.035, 0.018, '#f0a090', { out: false, a: 0.5, rings: 4, seg: 8 });
-  for (let k = -2; k <= 2; k++) E.spike(HO(0.24, k * 0.06, 0.4), HO(0.285, k * 0.075 + 0.02, 0.32 - Math.abs(k) * 0.01), 0.035, HC.hair, { sec: SEC.lens(6), up: HF, bend: [0, 0, 0.015] });
-  for (const s of [-1, 1]) E.spike(HO(0.12, s * 0.27, 0.32), HO(0.16, s * 0.28, 0.15), 0.035, HC.hair, { sec: SEC.lens(6), up: hfr.S });
-  // ---- mũ: áo vải = tóc + băng đô; giáp da = mũ da; hệ = mũ giáp, thêm ốp má/sừng/vương miện theo bậc ----
-  const hc = [0, 0, hz + 0.3];
-  if (AL === 0) {
-    const hair = E.plate(hc, hfr, 0.3, 0.3, 0.31, 0, TAU, 25 * DEG3, 90 * DEG3, 0.02, HC.hair, { nu: 14, nv: 4, noInner: true, lump: (u, v) => 0.06 * Math.pow(Math.abs(Math.sin(u * 4)), 3) * Math.cos(v) });
-    for (let k = 0; k < 7; k++) { const u = Math.PI + (k - 3) * 0.4; E.spike(hair(u, 50 * DEG3, 0.98), v3.add(hair(u, 20 * DEG3, 1.05), [0, 0, -0.04]), 0.05, HC.hair, { sec: SEC.lens(6), up: [0, 0, 1] }); }
-    E.loft(Array.from({ length: 16 }, (_, i) => hair((i / 16) * TAU, 26 * DEG3, 1.06)), '#a8442e', { loop: true, sub: 0, r: 1, w: 0.02, h: 0.04, seg: 6 });
-    for (const k of [-1, 1]) E.loft([hair(Math.PI, 26 * DEG3, 1.06), v3.add(hair(Math.PI + k * 0.2, 10 * DEG3, 1.1), [-0.08 + wl[0] * 30, wl[1] * 30, -0.06])], '#a8442e', { sub: 0, r: [0.018, 0.004], seg: 5, sec: SEC.lens(6) });
-  } else {
-    const domeM = AL >= 2 ? MS : M(PAL.plate, { bump: 0.45 });
-    const dome = E.plate(hc, hfr, 0.3, 0.31, 0.31, 0, TAU, 30 * DEG3, 90 * DEG3, 0.03, domeM, { rim: MSD, nu: 16, nv: 4, noInner: true, shade: (u, v) => 1 + 0.12 * Math.sin(v) });
-    if (AL >= 2) E.plate(hc, hfr, 0.3, 0.315, 0.32, 52 * DEG3, 308 * DEG3, -38 * DEG3, 33 * DEG3, 0.03, MS, { rim: MT, nu: 12, nv: 3 });
-    E.loft(Array.from({ length: 18 }, (_, i) => dome((i / 18) * TAU, 30 * DEG3, 1.07)), AL >= 2 ? MSD : M(PAL.plateD), { loop: true, sub: 0, r: 1, w: 0.03, h: 0.048, sec: SEC.sup(6, 3), up: [0, 0, 1] });
-    if (AL >= 2) for (let k = 0; k < 6; k++) E.dot(dome((k / 6) * TAU + 0.2, 30 * DEG3, 1.17), 0.013, MTd, { flatten: 0.7 });
-    if (AL >= 3) for (const s of [-1, 1]) E.plate(hc, hfr, 0.32, 0.335, 0.33, s > 0 ? 34 * DEG3 : -76 * DEG3, s > 0 ? 76 * DEG3 : -34 * DEG3, -52 * DEG3, -14 * DEG3, 0.034, MSD, { rim: MT, nu: 3, nv: 4, noInner: true, lump: (u, v) => -0.08 * Math.max(0, -Math.sin(v)) });
-    if (AL >= 2) { const ridge = [...Array.from({ length: 5 }, (_, i) => dome(0, (34 + i * 14) * DEG3, 1.06)), ...Array.from({ length: 5 }, (_, i) => dome(Math.PI, (88 - i * 15) * DEG3, 1.06))]; E.loft(ridge, MT, { sub: 2, r: 0.03, w: 0.55, h: 1, sec: SEC.keel(8, 0.7, 0.4), up: (t) => v3.norm(v3.sub(dome(t < 0.5 ? 0 : Math.PI, (34 + 56 * Math.sin(Math.PI * t)) * DEG3, 1), hc)) }); }
-    // sừng / mào theo hệ
-    const hornLen = AL >= 4 ? 1.35 : AL >= 3 ? 1 : 0.55;
-    for (const s of [-1, 1]) {
-      const base = dome(s * 90 * DEG3, 42 * DEG3, 1.0), out = hfr.S.map((v) => v * s);
-      const P2 = (a, b, c) => v3.add(v3.add(v3.add(base, v3.mul(out, a * hornLen)), [0, 0, b * hornLen]), v3.mul(hfr.F, c * hornLen));
-      const he = AV.he;
-      if (AL === 1) { E.spike(base, P2(0.12, 0.1, 0), 0.04, HC.bone, {}); continue; }
-      if (he === 'bang') { E.shard(base, P2(0.12, 0.3, 0.02), 0.045, M(PAL.horn, { a: 0.85, e: [0.1, 0.25, 0.35] })); if (AL >= 3) { E.ext('ear', SH.ear, 1, 0.2, dome(s * 60 * DEG3, 55 * DEG3, 1.0), v3.mul(v3.norm(v3.add([0, 0, 1], v3.mul(hfr.F, 0.3))), 0.16), v3.mul(hfr.F, 0.08), v3.mul(out, 0.015), ACC); for (let q = 0; q < 2; q++) E.ext('feather', SH.feather, 1, 0.025, dome(s * (110 + q * 15) * DEG3, 35 * DEG3, 1.02), v3.mul(v3.norm(v3.add(v3.mul(hfr.F, -1), v3.add(v3.mul(out, 0.5), [0, 0, 0.6 - q * 0.3]))), 0.3), v3.mul([0, 0, 1], 0.1), v3.mul(out, 0.01), M(q ? '#a8d4ee' : '#e4f2fa', { pat: 'vane', ps: 1 })); } }
-      else if (he === 'moc') { if (AL >= 3) { for (const q of [0, 1]) { const tip = P2(0.06 + q * 0.12, 0.32 - q * 0.08, -0.08 - q * 0.04); E.spike(base, tip, 0.035 - q * 0.008, M(PAL.horn, { e: hex3(PAL.glow).map((v) => v * 0.12), pat: 'pebble', ps: 30 }), { bend: v3.add(v3.mul(hfr.F, 0.04), [0, 0, 0.02]), sec: SEC.keel(8, 0.3, 0.9), flat: false }); E.blob(tip, hfr, 0.03, 0.03, 0.026, '#ff8ad8', { e: hex3(PAL.glow).map((v) => v * 0.5), out: false, rough: 0.15, pat: 'none' }); } } else E.loft([base, P2(0.1, 0.12, 0), P2(0.12, 0.28, 0.02)], '#5a4028', { sub: 3, r: [0.03, 0.022, 0.008], seg: 6, rough: 0.12, pat: 'bark', ps: 30 }); }
-      else if (he === 'tho') { E.loft([base, P2(0.14, 0.02, -0.04), P2(0.2, -0.06, 0.06), P2(0.16, -0.02, 0.14)], M(PAL.horn, { pat: 'rock', ps: 20 }), { sub: 3, r: [0.06, 0.05, 0.035, 0.0], seg: 8 }); if (AL >= 3) { const c0 = dome(s * 35 * DEG3, -20 * DEG3, 1.08); E.loft([c0, v3.add(c0, v3.add(v3.mul(hfr.F, 0.12), v3.mul(out, 0.06))), v3.add(c0, v3.add(v3.mul(hfr.F, 0.2), v3.mul(out, -0.05)))], ACC, { sub: 4, r: [0.025, 0.02, 0], sec: SEC.claw(), up: [0, 0, 1], flat: true }); } }
-      else if (he === 'thuy') E.ext('finHelm', SH.fin, 1, 0.18, base, v3.mul(hfr.F, -0.22 * hornLen), [0, 0, 0.22 * hornLen], v3.mul(out, 0.012), M(PAL.horn, { a: 0.92, pat: 'hide', ps: 14, e: hex3(PAL.glow).map((v) => v * 0.15) }));
-      else E.loft(he === 'hoa' ? [base, P2(0.1, 0.05, -0.06), P2(0.18, 0.16, -0.22), P2(0.16, 0.3, -0.36)] : [base, P2(0.1, 0.03, 0), P2(0.2, 0.14, -0.03), P2(0.21, 0.34, 0.05)], he === 'hoa' ? M(PAL.horn, { gc: GLW, pat: 'pebble', ps: 30 }) : HC.bone, { sub: 3, r: [0.07, 0.062, 0.042, 0.0], w: 0.42, h: 1, sec: SEC.hex(), flat: true, up: HF, glow: he === 'hoa' && GLW ? (t) => (t > 0.8 ? 1 : 0) : null });
-      E.loft([v3.madd(base, out, -0.01), v3.madd(base, out, 0.05)], MT, { sub: 0, r: [0.072, 0.07], sec: SEC.oct(), flat: true, up: HF });
+  E.blob(HO(0.089, 0, 0.099), hfr, 0.0075 * HK, 0.0072 * HK, 0.016 * HK, MSK, { rings: 6, seg: 10, out: false, rough: 0 });
+  E.blob(HO(0.093, 0, 0.087), hfr, 0.0075 * HK, 0.0105 * HK, 0.0085 * HK, MSK, { rings: 6, seg: 10, out: false, rough: 0 });
+  for (const s of [-1, 1]) E.dot(HO(0.095, s * 0.0062, 0.0815), 0.0022 * HK, MSK2, { flatten: 0.4 });
+  const LIP = SM ? '#8a5a4a' : '#b4625c', LIP2 = SM ? '#9a6a58' : '#dc8e86';
+  E.loft([HO(0.08, -0.02, 0.064), HO(0.0885, -0.009, 0.061), HO(0.0905, 0, 0.0615), HO(0.0885, 0.009, 0.061), HO(0.08, 0.02, 0.064)], LIP, { sub: 2, r: [0.0012, 0.0028, 0.0026, 0.0028, 0.0012].map((v) => v * HK), seg: 6, out: false });
+  E.blob(HO(0.0845, 0, 0.0535), hfr, 0.0045 * HK, 0.0125 * HK, 0.0048 * HK, LIP2, { rings: 5, seg: 10, out: false, rough: 0 });
+  if (squint < 1) E.loft([HO(0.09, -0.011, 0.058), HO(0.091, 0.011, 0.058)], '#f6f0e6', { sub: 0, r: 0.0026 * HK, seg: 5, out: false });
+  if (!SM) for (const [ss, uu] of [[0.013, 0.104], [-0.012, 0.101], [0.028, 0.1], [-0.03, 0.098], [0.041, 0.104], [-0.043, 0.102]]) E.dot(v3.madd(HO(0.0, ss, uu), HF, (0.091 - Math.abs(ss) * 0.24) * HK), 0.0018 * HK, M('#c4876a', { a: 0.55, pat: 'skin', bump: 0 }), { flatten: 0.4 });
+  if (SM) {
+    E.blob(HO(0.05, 0, 0.03), hfr, 0.058, 0.074, 0.05, M('#4a4038', { pat: 'hair', ps: 70, bump: 0 }), { rings: 7, seg: 12, rough: 0.12 });
+    E.loft([HO(0.097, -0.03, 0.07), HO(0.103, 0, 0.074), HO(0.097, 0.03, 0.07)], M('#4a4038', { pat: 'hair', ps: 70, bump: 0 }), { sub: 2, r: [0.006, 0.01, 0.006], seg: 6 });
+  }
+  // ---- tóc ----
+  const style = SM ? 'short' : LK.hair;
+  const capC = HO(-0.012, 0, 0.152);
+  const cap = E.plate(capC, hfr, 0.108 * HK, 0.097 * HK, 0.128 * HK, 0, TAU, (SM ? 8 : 15) * DEG3, 90 * DEG3, 0.01, MHV, { nu: 24, nv: 7, noInner: true });
+  const backLow = style === 'long' ? -64 : style === 'short' ? -30 : -54, sideLow = style === 'long' ? -36 : -20;
+  E.plate(capC, hfr, 0.11 * HK, 0.096 * HK, 0.134 * HK, 100 * DEG3, 260 * DEG3, backLow * DEG3, 18 * DEG3, 0.01, MHV, { nu: 12, nv: 5, noInner: true });
+  for (const s of [-1, 1]) E.plate(capC, hfr, 0.109 * HK, 0.095 * HK, 0.133 * HK, s > 0 ? 48 * DEG3 : 248 * DEG3, s > 0 ? 112 * DEG3 : 312 * DEG3, sideLow * DEG3, 18 * DEG3, 0.01, MHV, { nu: 6, nv: 4, noInner: true });
+  for (let k = 0; k < 7; k++) {
+    const u = Math.PI + (k - 3) * 0.42, sd = 1.03;
+    E.loft([cap(u * 0.15 + (k - 4) * 0.02, 82 * DEG3, sd), cap(u, 58 * DEG3, sd), cap(u, 30 * DEG3, sd * 1.01), cap(u, 6 * DEG3, sd * 1.02)], k % 2 ? MH : MH2, { sub: 3, r: [0.005, 0.012, 0.012, 0.003].map((v) => v * HK), w: 1.8, h: 0.45, seg: 8, sec: SEC.lens(8), up: (t) => v3.norm(v3.sub(cap(u, (82 - 76 * t) * DEG3, 1), capC)) });
+  }
+  if (!SM) {
+    // mái lệch: rẽ ngôi trái, lọn vắt chéo sang phải
+    for (let k = 0; k < 6; k++) {
+      const t = k / 5, root = cap(0.6 - t * 0.48, 52 * DEG3 - t * 0.08, 0.985);
+      const mid = HO(0.098 - t * 0.004, 0.03 - t * 0.04, 0.198 - t * 0.012);
+      const tip = HO(0.093 - t * 0.03, -0.012 - t * 0.07, 0.168 - t * 0.038 - Math.sin(t * Math.PI) * 0.004);
+      const mid2 = v3.madd(mid, HF, 0.004 * HK);
+      E.loft([root, mid2, tip], k % 2 ? MH2 : MH, { sub: 3, r: [0.011, 0.017, 0.0022].map((v) => v * HK), w: 1.75, h: 0.4, seg: 8, sec: SEC.lens(8), up: (q) => v3.norm(v3.sub(q < 0.5 ? v3.lerp(root, mid2, q * 2) : v3.lerp(mid2, tip, q * 2 - 1), capC)) });
     }
-    if (HE_ === 'tho' && AL >= 3) { const b0 = dome(0, 40 * DEG3, 1.02); E.loft([b0, v3.add(b0, v3.add(v3.mul(hfr.F, 0.12), [0, 0, 0.08])), v3.add(b0, v3.add(v3.mul(hfr.F, 0.16 + AL * 0.03), [0, 0, 0.22 + AL * 0.03]))], M('#5a524c', { pat: 'hammered', ps: 26 }), { sub: 3, r: [0.055, 0.04, 0.0], seg: 10, ridges: { n: 3, d: 0.22, tw: 2.0, p: 2, dark: 0.5 } }); }
-    if (HE_ === 'thuy' && AL >= 2) E.ext('finCrest', SH.fin, 1, 0.15, dome(0, 75 * DEG3, 1.02), v3.mul(hfr.F, -0.32), [0, 0, 0.16 + AL * 0.02], v3.mul(hfr.S, 0.012), M(PAL.horn, { a: 0.92, pat: 'hide', ps: 14, e: hex3(PAL.glow).map((v) => v * 0.2) }));
-    if (HE_ === 'thuy' && AL >= 3) { const b0 = dome(0, 45 * DEG3, 1.03); const sw = Math.sin(T0 * 0.1) * 0.02; const lp = [b0, v3.add(b0, v3.add(v3.mul(hfr.F, 0.08), [0, sw, 0.16])), v3.add(b0, v3.add(v3.mul(hfr.F, 0.24), [0, sw * 2, 0.18])), v3.add(b0, v3.add(v3.mul(hfr.F, 0.3), [0, sw * 2, 0.08]))]; E.loft(lp, M(PAL.horn, { pat: 'hide', ps: 30 }), { sub: 3, r: [0.016, 0.012, 0.009, 0.008], seg: 6 }); E.blob(v3.add(lp[3], [0, 0, -0.03]), hfr, 0.035, 0.035, 0.04, '#e8fff6', { e: hex3(PAL.glow).map((v) => v * 1.0), out: false, pat: 'none' }); }
-    if (HE_ === 'moc' && AL >= 4) for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; const c0 = v3.add(dome(0, 90 * DEG3, 1.0), [0, 0, 0.02]); const dir = [Math.cos(a), Math.sin(a), 0]; E.ext('petal', SH.petal, 1, 0.2, c0, v3.mul(v3.norm(v3.add(dir, [0, 0, 0.7])), 0.13), v3.mul([-Math.sin(a), Math.cos(a), 0], 0.07), [0, 0, 0.01], M('#c24f9e', { e: hex3(PAL.glow).map((v) => v * 0.25) })); }
-    // vương miện hệ (bậc III)
-    if (GLW) {
-      const eM = M(PAL.trim, { e: GLW.map((v) => v * 0.45), out: true });
-      if (AV.he === 'hoa') for (let k = -2; k <= 2; k++) E.spike(dome(k * 0.22, 40 * DEG3, 1.04), v3.add(dome(k * 0.22, 40 * DEG3, 1.04), [0.03, k * 0.02, 0.12 - Math.abs(k) * 0.025]), 0.025, eM, { bend: [0, 0, 0.02] });
-      else if (AV.he === 'bang') for (let k = -2; k <= 2; k++) E.shard(dome(k * 0.22, 38 * DEG3, 1.04), v3.add(dome(k * 0.22, 38 * DEG3, 1.04), [0.02, k * 0.02, 0.14 - Math.abs(k) * 0.03]), 0.022, M(PAL.trim, { a: 0.85, e: GLW.map((v) => v * 0.4) }));
-      else if (AV.he === 'moc') for (let k = -2; k <= 2; k++) E.ext('leafC', SH.leaf, 1, 0.18, dome(k * 0.25, 36 * DEG3, 1.05), [0.02, k * 0.015, 0.11 - Math.abs(k) * 0.02], [0.03, 0, 0], [0.006, 0, 0], eM);
-      else if (AV.he === 'tho') E.shard(dome(0, 40 * DEG3, 1.05), v3.add(dome(0, 40 * DEG3, 1.05), [0.03, 0, 0.12]), 0.045, eM);
-      else E.dot(dome(0, 36 * DEG3, 1.08), 0.03, '#ffffff', { e: GLW.map((v) => v * 0.9) });
+    const spdK = Math.min(1, spd / 6);
+    if (style === 'long') {
+      // màn tóc dài sau lưng: đuôi tóc so le, bay theo chuyển động
+      const Cn = 13, Rn = 7;
+      const Ls = Array.from({ length: Cn }, (_, j) => { const a = (95 + (170 * j) / (Cn - 1)) * DEG3; return 0.31 + 0.045 * Math.sin(j * 2.3 + 1) + 0.03 * Math.cos(j * 4.1) - 0.1 * Math.pow(Math.abs(Math.cos(a)), 1.5); });
+      const hairAt = (t, u, push = 0) => {
+        const j = u * (Cn - 1), j0 = Math.floor(j), j1 = Math.min(Cn - 1, j0 + 1), L = Ls[j0] + (Ls[j1] - Ls[j0]) * (j - j0);
+        const a = (95 + 170 * u) * DEG3, top = cap(a, -12 * DEG3, 1.04 + push);
+        const z = top[2] - L * t, [cx, , h0] = TSI(Math.min(z, pz + ZT));
+        const xb = z < pz + ZT + 0.01 ? Math.min(top[0] - 0.015 * t, cx - h0 * 0.95 - 0.03 - push * 0.1) : top[0] - 0.015 * t;
+        const sw = Math.sin(T0 * 0.07 + u * 3.3) * 0.008 * t * t;
+        return [xb - wl[0] * 55 * t * t - spdK * 0.05 * t * t, clamp(top[1] * (1 + 0.32 * t), -0.135, 0.135) - wl[1] * 55 * t * t + sw, z + spdK * 0.03 * t * t];
+      };
+      E.surf(Rn, Cn, (t, u) => hairAt(t, u), MH, { shade: (t, u) => 1 - 0.2 * Math.pow(Math.abs(Math.sin(u * Math.PI * 7)), 3), tl: 3, ul: 2 });
+      for (let k = 0; k < 8; k++) { const u = (k + 0.5) / 8, Lk = 0.92 + 0.12 * Math.sin(k * 2.7); const pts = [0, 0.3, 0.6, 0.85, 1].map((t) => hairAt(t * Lk, u, 0.06)); E.loft(pts, k % 2 ? MH2 : MH, { sub: 3, r: [0.012, 0.016, 0.015, 0.011, 0.002], w: 1.8, h: 0.45, seg: 8, sec: SEC.lens(8), up: (t) => { const q = hairAt(t * Lk, u, 0.06); return v3.norm([q[0] + 0.02, q[1], 0]); } }); }
+      // hai lọn trước vai
+      for (const s of [-1, 1]) {
+        const a0p = [HO(0.03, s * 0.084, 0.16), HO(0.03, s * 0.094, 0.06), rzT([0.03, s * 0.1, pz + 0.3], pz + 0.3), rzT([0.07, s * 0.094, pz + 0.235], pz + 0.23), rzT([0.07, s * 0.084, pz + 0.175 + (s > 0 ? 0.015 : 0)], pz + 0.17)];
+        a0p[3] = v3.add(a0p[3], [wl[0] * 10, wl[1] * 10, 0]); a0p[4] = v3.add(a0p[4], [wl[0] * 25, wl[1] * 25, 0]);
+        E.loft(a0p, MH2, { sub: 3, r: [0.012, 0.015, 0.016, 0.012, 0.002], w: 1.7, h: 0.5, seg: 8, sec: SEC.lens(8), up: (t) => (t < 0.35 ? hfr.S.map((v) => v * s) : [1, 0, 0]) });
+      }
+    } else {
+      // tóc mai ôm mặt
+      for (const s of [-1, 1]) { const t0 = cap(s * 62 * DEG3, 24 * DEG3, 1.03); E.loft([t0, HO(0.058, s * 0.086, 0.13), HO(0.062, s * 0.08, 0.05 + (s > 0 ? -0.014 : 0))], MH, { sub: 3, r: [0.012, 0.009, 0.0015].map((v) => v * HK), w: 1.6, h: 0.45, seg: 8, sec: SEC.lens(8), up: hfr.S }); }
+      if (style === 'pony') {
+        const tie = HO(-0.112, 0, 0.19), kb = spdK * 0.014 + (dashing ? 0.028 : 0);
+        const tail = (i, off) => { const sw = Math.sin(T0 * 0.1 - i * 0.55) * 0.004 * i - wl[1] * 0.22 * i; const bx = [-0.03, -0.062, -0.08, -0.086, -0.08, -0.07, -0.058][i - 1] || 0, bz = [-0.012, -0.05, -0.11, -0.18, -0.25, -0.31, -0.355][i - 1] || 0; return v3.add(tie, v3.add(v3.mul(HF, bx - kb * i * 1.6 + off[0] * i * 0.15), v3.add(v3.mul(hfr.S, sw + off[1] * i * 0.004), [0, 0, bz + kb * i * 0.9 + wl[2] * 4 * i]))); };
+        const tailPts = (off) => [tie, ...Array.from({ length: 7 }, (_, i) => tail(i + 1, off))];
+        E.loft(tailPts([0, 0]), MH, { sub: 3, r: [0.026, 0.035, 0.04, 0.038, 0.032, 0.024, 0.014, 0.002], seg: 12, ridges: { n: 8, d: 0.12, tw: 0.5, p: 6, dark: 0.22 } });
+        for (const sd of [-1, 1]) E.loft(tailPts([0.02, sd * 1.2]).slice(1), MH2, { sub: 3, r: [0.016, 0.02, 0.019, 0.015, 0.01, 0.005, 0.001], w: 1.4, h: 0.7, seg: 8, sec: SEC.lens(8), up: hfr.S });
+        const tDir = v3.norm(v3.sub(tail(1, [0, 0]), tie)), tfr = frameDir(tDir), tc = v3.lerp(tie, tail(1, [0, 0]), 0.5);
+        E.loft(Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * TAU; return v3.madd(v3.madd(tc, tfr.S, Math.cos(a) * 0.031), tfr.U, Math.sin(a) * 0.031); }), AL >= 2 ? MT : GOLD, { loop: true, sub: 0, r: 1, w: 0.006, h: 0.011, seg: 6 });
+        const fc = PAL.glow || '#3fb0a4';
+        for (let q = 0; q < 2; q++) E.ext('hfeather', SH.feather, 1, 0.025, v3.add(tc, v3.mul(hfr.S, 0.026)), v3.mul(v3.norm(v3.add(v3.mul(HF, -0.8), [0, 0.25 + q * 0.2, 0.5 - q * 0.3])), 0.11 - q * 0.02), v3.mul([0, 0, 1], 0.032), v3.mul(hfr.S, 0.006), M(q ? '#efe6d2' : fc, { pat: 'vane', ps: 1, e: GLW && !q ? GLW.map((v) => v * 0.3) : null }));
+      } else if (style === 'braid') {
+        // bím tóc lệch vai trái
+        const sw = Math.sin(T0 * 0.08) * 0.006;
+        const bp = [HO(-0.06, 0.07, 0.11), HO(-0.03, 0.1, 0.01), rzT([0.02, 0.122, pz + 0.31], pz + 0.31), rzT([0.06, 0.118, pz + 0.26], pz + 0.26), rzT([0.074 + wl[0] * 10, 0.108 + sw + wl[1] * 10, pz + 0.18], pz + 0.18), rzT([0.074 + wl[0] * 22, 0.1 + sw * 2 + wl[1] * 22, pz + 0.12], pz + 0.12)];
+        E.loft(bp, MH, { sub: 4, r: [0.026, 0.026, 0.024, 0.022, 0.019, 0.015], seg: 12, ridges: { n: 2, d: 0.3, tw: 7, p: 2, dark: 0.3 } });
+        const tieP = bp[5], tDir = v3.norm(v3.sub(bp[5], bp[4])), tfr = frameDir(tDir);
+        E.loft(Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * TAU; return v3.madd(v3.madd(tieP, tfr.S, Math.cos(a) * 0.016), tfr.U, Math.sin(a) * 0.016); }), AL >= 2 ? MT : MACC, { loop: true, sub: 0, r: 1, w: 0.006, h: 0.009, seg: 6 });
+        E.loft([tieP, v3.madd(tieP, tDir, 0.03), v3.madd(v3.add(tieP, [0, 0.006, 0]), tDir, 0.06)], MH2, { sub: 3, r: [0.016, 0.019, 0.002], seg: 10, ridges: { n: 6, d: 0.2, p: 4, dark: 0.2 } });
+        const fc = PAL.glow || '#3fb0a4';
+        E.ext('hfeather', SH.feather, 1, 0.025, v3.add(tieP, [0, 0.012, 0.004]), v3.mul(v3.norm([0.3, 0.4, -0.85]), 0.09), [0.02, 0, 0.012], [0, 0.005, 0], M(fc, { pat: 'vane', ps: 1, e: GLW ? GLW.map((v) => v * 0.3) : null }));
+      }
     }
-    // chùm lông
-    if (AL >= 2) for (let k = -1; k <= 1; k++) { const b0 = dome(Math.PI + k * 0.25, 62 * DEG3, 1.03); const sway = Math.sin(T0 * 0.15 + k) * 0.02; E.loft([b0, v3.add(b0, [-0.08 + wl[0] * 30, k * 0.03 + wl[1] * 30 + sway, 0.08]), v3.add(b0, [-0.2 + wl[0] * 60, k * 0.06 + wl[1] * 60 + sway * 2, 0.02 + wl[2] * 30])], PAL.cape, { sub: 3, r: [0.03, 0.028, 0.0], sec: SEC.lens(6), up: [0, 0, 1] }); }
+  }
+  // ---- vòng đội đầu + trang trí hệ ----
+  if (AL >= 1 && !SM) {
+    const crc = (a) => HO(-0.012 + Math.cos(a) * 0.112, Math.sin(a) * 0.1, 0.19 - (1 - Math.cos(a)) * 0.012);
+    E.loft(Array.from({ length: 22 }, (_, i) => crc((i / 22) * TAU)), AL >= 2 ? MT : LT('#5a3a20'), { loop: true, sub: 0, r: 1, w: 0.006 * HK, h: (AL >= 2 ? 0.012 : 0.01) * HK, seg: 6, sec: SEC.sup(6, 3), up: hfr.U });
+    E.blob(v3.madd(crc(0), HF, 0.004), hfr, 0.005 * HK, 0.011 * HK, 0.013 * HK, AL >= 2 ? M(PAL.glow || PAL.trim, { e: GLW ? GLW.map((v) => v * 0.6) : null, pat: 'none' }) : GOLD, { rings: 5, seg: 8 });
+    if (AL >= 2) {
+      const HDB = HUN_HDB; HDB.reset(); const EH = makeSculptor(HDB, null);
+      const dome = (u, v, k) => v3.at([0, 0, 0], hfr, Math.cos(v) * Math.cos(u) * 0.3 * k, Math.cos(v) * Math.sin(u) * 0.31 * k, Math.sin(v) * 0.31 * k);
+      const hornLen = AL >= 4 ? 1.2 : AL >= 3 ? 0.9 : 0.55;
+      for (const s of [-1, 1]) {
+        const base = dome(s * 90 * DEG3, 34 * DEG3, 1.0), out = hfr.S.map((v) => v * s);
+        const P2 = (a, b, c) => v3.add(v3.add(v3.add(base, v3.mul(out, a * hornLen)), v3.mul(hfr.U, b * hornLen)), v3.mul(hfr.F, c * hornLen));
+        const he = AV.he;
+        if (he === 'bang') { EH.shard(base, P2(0.12, 0.3, 0.02), 0.045, M(PAL.horn, { a: 0.85, e: [0.1, 0.25, 0.35] })); if (AL >= 3) for (let q = 0; q < 2; q++) EH.ext('feather', SH.feather, 1, 0.025, dome(s * (110 + q * 15) * DEG3, 30 * DEG3, 1.02), v3.mul(v3.norm(v3.add(v3.mul(hfr.F, -1), v3.add(v3.mul(out, 0.5), [0, 0, 0.6 - q * 0.3]))), 0.3), v3.mul([0, 0, 1], 0.1), v3.mul(out, 0.01), M(q ? '#a8d4ee' : '#e4f2fa', { pat: 'vane', ps: 1 })); }
+        else if (he === 'moc') { if (AL >= 3) { for (const q of [0, 1]) { const tip = P2(0.06 + q * 0.12, 0.32 - q * 0.08, -0.08 - q * 0.04); EH.spike(base, tip, 0.035 - q * 0.008, M(PAL.horn, { e: hex3(PAL.glow).map((v) => v * 0.12), pat: 'pebble', ps: 30 }), { bend: v3.add(v3.mul(hfr.F, 0.04), [0, 0, 0.02]), sec: SEC.keel(8, 0.3, 0.9), flat: false }); EH.blob(tip, hfr, 0.03, 0.03, 0.026, '#ff8ad8', { e: hex3(PAL.glow).map((v) => v * 0.5), out: false, rough: 0.15, pat: 'none' }); } } else EH.loft([base, P2(0.1, 0.12, 0), P2(0.12, 0.28, 0.02)], '#5a4028', { sub: 3, r: [0.03, 0.022, 0.008], seg: 6, rough: 0.12, pat: 'bark', ps: 30 }); }
+        else if (he === 'tho') EH.loft([base, P2(0.14, 0.02, -0.04), P2(0.2, -0.06, 0.06), P2(0.16, -0.02, 0.14)], M(PAL.horn, { pat: 'rock', ps: 20 }), { sub: 3, r: [0.06, 0.05, 0.035, 0.0], seg: 8 });
+        else if (he === 'thuy') EH.ext('finHelm', SH.fin, 1, 0.18, base, v3.mul(hfr.F, -0.22 * hornLen), v3.mul(hfr.U, 0.22 * hornLen), v3.mul(out, 0.012), M(PAL.horn, { a: 0.92, pat: 'hide', ps: 14, e: hex3(PAL.glow).map((v) => v * 0.15) }));
+        else EH.loft([base, P2(0.1, 0.05, -0.06), P2(0.18, 0.16, -0.22), P2(0.16, 0.3, -0.36)], M(PAL.horn, { gc: GLW, pat: 'pebble', ps: 30 }), { sub: 3, r: [0.07, 0.062, 0.042, 0.0], w: 0.42, h: 1, sec: SEC.hex(), flat: true, up: HF, glow: GLW ? (t) => (t > 0.8 ? 1 : 0) : null });
+        EH.loft([v3.madd(base, out, -0.01), v3.madd(base, out, 0.05)], MT, { sub: 0, r: [0.072, 0.07], sec: SEC.oct(), flat: true, up: HF });
+      }
+      if (HE_ === 'thuy' && AL >= 3) { const b0 = dome(0, 45 * DEG3, 1.03); const sw = Math.sin(T0 * 0.1) * 0.02; const lp = [b0, v3.add(b0, v3.add(v3.mul(hfr.F, 0.08), [0, sw, 0.16])), v3.add(b0, v3.add(v3.mul(hfr.F, 0.24), [0, sw * 2, 0.18])), v3.add(b0, v3.add(v3.mul(hfr.F, 0.3), [0, sw * 2, 0.08]))]; EH.loft(lp, M(PAL.horn, { pat: 'hide', ps: 30 }), { sub: 3, r: [0.016, 0.012, 0.009, 0.008], seg: 6 }); EH.blob(v3.add(lp[3], [0, 0, -0.03]), hfr, 0.035, 0.035, 0.04, '#e8fff6', { e: hex3(PAL.glow).map((v) => v * 1.0), out: false, pat: 'none' }); }
+      if (HE_ === 'moc' && AL >= 4) for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; const c0 = v3.add(dome(Math.PI, 40 * DEG3, 1.0), [0, 0, 0.02]); const dir = [Math.cos(a), Math.sin(a), 0]; EH.ext('petal', SH.petal, 1, 0.2, c0, v3.mul(v3.norm(v3.add(dir, [0, 0, 0.7])), 0.13), v3.mul([-Math.sin(a), Math.cos(a), 0], 0.07), [0, 0, 0.01], M('#c24f9e', { e: hex3(PAL.glow).map((v) => v * 0.25) })); }
+      if (GLW) {
+        const eM = M(PAL.trim, { e: GLW.map((v) => v * 0.45), out: true });
+        if (AV.he === 'hoa') for (let k = -2; k <= 2; k++) EH.spike(dome(k * 0.22, 32 * DEG3, 1.04), v3.add(dome(k * 0.22, 32 * DEG3, 1.04), [0.03, k * 0.02, 0.12 - Math.abs(k) * 0.025]), 0.025, eM, { bend: [0, 0, 0.02] });
+        else if (AV.he === 'bang') for (let k = -2; k <= 2; k++) EH.shard(dome(k * 0.22, 30 * DEG3, 1.04), v3.add(dome(k * 0.22, 30 * DEG3, 1.04), [0.02, k * 0.02, 0.14 - Math.abs(k) * 0.03]), 0.022, M(PAL.trim, { a: 0.85, e: GLW.map((v) => v * 0.4) }));
+        else if (AV.he === 'moc') for (let k = -2; k <= 2; k++) EH.ext('leafC', SH.leaf, 1, 0.18, dome(k * 0.25, 28 * DEG3, 1.05), [0.02, k * 0.015, 0.11 - Math.abs(k) * 0.02], [0.03, 0, 0], [0.006, 0, 0], eM);
+        else if (AV.he === 'tho') EH.shard(dome(0, 32 * DEG3, 1.05), v3.add(dome(0, 32 * DEG3, 1.05), [0.03, 0, 0.12]), 0.045, eM);
+      }
+      appendScaled(HUN_B, HDB, HO(-0.01, 0, 0.152), 0.37 * HK);
+    }
   }
   // ---- đặt vào thế giới ----
   const lean = (dashing ? 0.32 : moving ? 0.08 : 0) + VP.lean;

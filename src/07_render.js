@@ -221,9 +221,8 @@ function drawHUD() {
     if (c.label) text(c.label, x, y - 18, { size: 13, color: '#9fe3ff', align: 'center', stroke: '#000', bold: true });
   }
   // gợi ý điều khiển
-  if (RUN.stage <= 2 || UI.showHelp) text('WASD di chuyển · Chuột ngắm, bấm/giữ để đánh-nạp · Space/Shift/chuột phải lướt · E kỹ năng · Q thuốc · H hitbox · Esc tạm dừng', VW - 16, VH - 14, { size: 12, align: 'right', color: 'rgba(255,255,255,0.75)', stroke: '#000' });
+  if (RUN.stage <= 2 || UI.showHelp) text('WASD di chuyển · Chuột ngắm, bấm/giữ để đánh-nạp · Space lướt · Chuột phải: bấm Đu Dây, giữ kỹ năng dây · R đổi vũ khí · E kỹ năng · Q thuốc · H hitbox · Esc tạm dừng', VW - 16, VH - 14, { size: 12, align: 'right', color: 'rgba(255,255,255,0.75)', stroke: '#000' });
   if (W.intro && W.intro.t < 150) { const a = Math.min(1, (150 - W.intro.t) / 30); ctx.globalAlpha = a; text(W.intro.title, VW / 2, VH * 0.32, { size: 34, align: 'center', bold: true, color: '#ffe8a0', stroke: '#000', sw: 6 }); text(W.intro.sub, VW / 2, VH * 0.32 + 32, { size: 16, align: 'center', color: '#fff', stroke: '#000', sw: 4 }); ctx.globalAlpha = 1; }
-  if (DEBUG.dmgMul > 1 || DEBUG.god) text(`DEBUG${DEBUG.dmgMul > 1 ? ' · Sát thương ×' + DEBUG.dmgMul : ''}${DEBUG.god ? ' · Bất tử' : ''}`, VW - 16, VH - 32, { size: 12, align: 'right', color: '#ff9a9a', stroke: '#000' });
 }
 
 function render() {
@@ -244,7 +243,6 @@ function render() {
   list.sort((a, c) => a.y - c.y); list.forEach((e) => e.d());
   if (W.decoy) { W.decoy.t++; W.decoy.x += Math.sin(W.decoy.t * 0.02) * 0.03; W.decoy.y += Math.cos(W.decoy.t * 0.017) * 0.02; glowAt(W.decoy.x, W.decoy.y, 2.5, 1.2, '#7affe0', 0.9); drawBlob(W.decoy.x, W.decoy.y, 2.5, 0.35, '#e8fff6'); }
   drawProjs(); drawFx();
-  if (DEBUG.hitbox) { drawHurtboxes(b); for (const h of W.hitboxes) { if (!h.cur) continue; ctx.beginPath(); shapePath(h.cur, 1); ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = 2; ctx.stroke(); } }
   if (W.fog) overlayHoles(`rgba(200,230,200,${W.fog})`, [{ x: P.x, y: P.y, r: 9 }]);
   if (W.haze > 0) overlayHoles(`rgba(210,170,100,${0.75 * W.haze})`, [{ x: P.x, y: P.y, r: 8 }]);
   if (W.sandstorm) overlayHoles('rgba(200,160,90,0.86)', [{ x: P.x, y: P.y, r: 10 }, ...(b && !b.dead ? [{ x: b.x, y: b.y, r: 3, a: 0.6 }] : [])]);

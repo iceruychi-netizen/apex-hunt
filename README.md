@@ -1,90 +1,77 @@
 # Apex Hunt — Trại Săn
 
-Game hành động roguelike góc nhìn từ trên xuống, săn quái vật khổng lồ theo phong cách Monster Hunter. Toàn bộ game nằm trong một file HTML, tự viết bộ dựng hình WebGL2, âm thanh tổng hợp bằng Web Audio, không dùng thư viện ngoài.
+Game săn quái roguelite 2.5D chạy trên trình duyệt. Code là JavaScript thuần, gồm canvas 2D và một bộ dựng WebGL2 tự viết. Game không dùng thư viện, ảnh hay file âm thanh ngoài: mô hình 3D, nhân vật pixel và âm thanh đều được tạo bằng code.
 
 ## Chơi ngay
 
-Mở `index.html` bằng Chrome, Edge hoặc Firefox bản mới. Không cần cài đặt hay máy chủ.
+Mở `index.html` bằng Chrome, Edge hoặc Firefox.
 
-Muốn chơi qua mạng, bật **GitHub Pages** cho repo (Settings → Pages → Deploy from branch → `main` / root). Trang sẽ chạy `index.html` ở thư mục gốc.
+- Phông chữ tải từ Google Fonts. Khi không có mạng, game vẫn chạy nhưng dùng phông dự phòng.
+- Tiến trình (đồ rèn, nguyên liệu, cài đặt) được lưu trong bộ nhớ của trình duyệt (localStorage).
+- Bấm Esc trong trại để mở menu. Menu có các tuỳ chọn: âm thanh, đồ họa (3D hoặc 2D nhẹ), hoa văn hỗ trợ mù màu và xoá dữ liệu lưu. Nút xoá dữ liệu phải bấm 2 lần mới xoá.
 
-## Cách chơi
-
-- **Màn hình chính** → **Trại Săn**: đi lại tự do, tới gần trạm rồi bấm **F**.
-  - **Lò Rèn**: cây nâng cấp dạng nhánh, gồm gốc Sơ Khai → Tinh Luyện, rồi tách 5 cành hệ (Mộc, Thổ, Băng, Hỏa, Thủy), mỗi cành 3 bậc. Áp dụng cho 4 vũ khí và giáp.
-  - **Bếp Trại**: chọn món ăn trước chuyến săn, pha thêm bình thuốc.
-  - **Kho Đồ**: xem nguyên liệu theo khu và độ hiếm.
-  - **Bù nhìn**: đánh thử vũ khí, hiện số sát thương.
-  - **Cổng Săn**: chọn Cấp nguy hiểm (I–V) rồi xuất chinh.
-- **Một chuyến = 20 màn**
-  - Màn 1–10: khu săn ngẫu nhiên thứ nhất, màn 10 là Mini-Boss.
-  - Màn 11–20: khu săn ngẫu nhiên thứ hai (khác khu đầu), màn 20 là Đại Boss.
-  - Talent ở màn 3, 6, 9, 10, 13, 16, 19. Rương bùa lợi xuất hiện ngẫu nhiên sau khi dọn màn.
-
-### Điều khiển
+## Điều khiển
 
 | Phím | Tác dụng |
 |---|---|
 | WASD | Di chuyển |
-| Chuột | Ngắm; bấm hoặc giữ để đánh và nạp đòn |
-| Space / Shift / chuột phải | Lướt né |
-| E | Kỹ năng vũ khí |
+| Chuột | Ngắm |
+| Chuột trái | Đánh. Song Đao: bấm liên tục. Đại Kiếm, Búa: giữ để nạp lực. Nỏ: giữ để bắn liên tục |
+| Space / Shift | Lướt né |
+| Chuột phải bấm | Đu Dây: phóng đi, miễn mọi sát thương |
+| Chuột phải giữ | Kỹ năng dây của vũ khí đang cầm |
+| R | Đổi sang vũ khí phụ |
+| E | Kỹ năng vũ khí (tốn năng lượng) |
 | Q | Uống thuốc |
-| F | Tương tác (trạm, rương) |
-| M | Bật/tắt âm thanh |
-| H | Hiện hitbox |
-| Esc | Tạm dừng / menu |
+| F | Tương tác (trong trại) |
+| Esc | Menu |
+
+## Sửa code và build lại
+
+1. Sửa các file trong `src/`.
+2. Chạy `python build.py`. Cần Python 3, không phải cài thêm gì.
+3. Mở lại `index.html`.
+
+Khi build, `build.py` nối mọi file trong `src/` theo **thứ tự tên** thành một script duy nhất ở chế độ `'use strict'`. Script đó được chèn vào chỗ `/*__SCRIPT__*/` trong `template.html` và ghi ra `index.html`. File `template.html` chứa khung trang và CSS.
+
+File sau thường bọc lại hàm của file trước bằng cách gán đè, ví dụ `loadStage = function (n) { ... }`. Vì vậy, khi thêm file mới, hãy đặt tiền tố số ở đầu tên sao cho file nằm sau những file nó bọc.
 
 ## Cấu trúc mã nguồn
 
-Mã chia thành nhiều file nhỏ trong `src/`. `build.py` ghép chúng **theo thứ tự tên file** vào `template.html` để tạo `index.html`. File sau có thể bọc lại hàm của file trước (mẫu `const _f0 = f; f = function () { ... _f0() ... }`), nên thứ tự đánh số là quan trọng.
-
 | File | Nội dung |
 |---|---|
-| `01_core.js` | Toán học, va chạm, camera 2.5D, input, vẽ cơ bản |
-| `02_data.js` | Dữ liệu map, vũ khí, giáp, món ăn, talent, nguyên liệu |
-| `03_combat.js` | Người chơi, vũ khí, hitbox, đạn, vùng, chướng ngại, quái thường |
-| `04_boss.js` | Hệ thống boss: bộ phận, hitzone, phá bộ phận, Flinch/Topple/KO |
-| `05_apex.js` | 5 Đại Boss và chiêu thức |
-| `06_mini.js` | 5 Mini-Boss |
-| `07_render.js` | Mặt đất, decal báo đòn, HUD |
-| `08_game.js` | Vòng lặp game, lưu trữ, giao diện cơ bản |
-| `09_visuals.js`, `09b_biomes.js` | Môi trường từng map và sàn đấu riêng từng boss |
-| `10_hub.js` | Nội dung các bảng Bếp/Kho (bản gốc) |
-| `11_gl.js` | Bộ dựng hình WebGL2 tự viết: loft, blob, plate, shader toon |
-| `12_models.js` | Mô hình 3D 10 boss, cánh, chân IK |
-| `13_mobs.js`, `21_mobs3d.js` | 20 loại quái nhỏ và mô hình 3D |
-| `14_audio.js` | Âm thanh và nhạc nền tổng hợp |
-| `15_boons.js` | Rương, bùa lợi, móc âm thanh |
-| `17_hunter3d.js`, `17a_weapons.js` | Thợ săn 3D, giáp và vũ khí theo nhánh |
-| `18_anim.js` | Hoạt ảnh boss |
-| `19_gear.js` | Trang bị theo hệ, vòng khắc, dữ liệu cây rèn |
-| `22_bossfx.js` | Hiệu ứng chiêu riêng từng boss |
-| `23_flow.js` | Màn hình chính, trại săn đi lại được, Cổng Săn, chuyến 20 màn 2 khu |
-| `24_forgetree.js` | Cây rèn vẽ dạng nhánh cây |
-| `25_items.js` | Icon nguyên liệu, vật phẩm rơi, bình thuốc, rương, món ăn, icon vũ khí 3D |
-| `99_boot.js` | Khởi động |
-
-## Sửa và dựng lại
-
-```bash
-# sửa file trong src/ rồi:
-python3 build.py              # tạo lại index.html và build/all.js
-node --check build/all.js     # kiểm tra cú pháp (tùy chọn)
-```
-
-Kiểm thử tự động bằng bot đánh boss (tùy chọn, cần Playwright):
-
-```bash
-pip install playwright && python3 -m playwright install chromium
-python3 tools/test_bot.py bosses        # đánh 5 Đại Boss + 5 Mini-Boss
-python3 tools/test_bot.py rooms         # chạy các màn dọn quái
-```
-
-Ảnh chụp lưu vào `shots/`, lỗi console in ở dòng `ERRORS` cuối cùng.
-
-## Ghi chú
-
-- Dữ liệu lưu trong `localStorage` của trình duyệt (khóa `apex_hunt_proto_v1`).
-- Trong menu Esc ở trại có mục **Thử nghiệm**: bất tử, sát thương ×3, mở mọi cấp nguy hiểm, thêm nguyên liệu, xóa dữ liệu.
-- Font chữ tải từ Google Fonts. Khi không có mạng game vẫn chạy, chỉ đổi sang font hệ thống.
+| `01_core.js` | Lõi: toán học, va chạm, camera 2.5D, input, vẽ cơ bản |
+| `02_data.js` | Dữ liệu: map, vũ khí, giáp, món ăn, quái thường |
+| `03_combat.js` | Người chơi, đòn đánh, lướt, hitbox, đạn, vùng sát thương, quái |
+| `04_boss.js` | Hệ thống boss: bộ phận, phá bộ phận, khựng/ngã/choáng, pha, cuồng nộ, AI |
+| `05_apex.js` | 5 Đại Boss (màn 20) |
+| `06_mini.js` | 5 Mini-Boss (màn 10) |
+| `07_render.js` | Vẽ nền, vùng, báo đòn, thực thể, HUD cơ bản |
+| `08_game.js` | Luồng màn chơi, lưu trữ, vòng lặp game |
+| `09_visuals.js`, `09b_biomes.js` | Dựng cảnh 5 map và sàn đấu riêng của từng boss |
+| `10_hub.js` | Trại săn (logic cũ) |
+| `11_gl.js` | Bộ dựng WebGL2: điêu khắc hình khối, shader |
+| `12_models.js` | Mô hình 3D của 10 boss |
+| `13_mobs.js` | Quái nhỏ: 4 loại mỗi map, AI riêng |
+| `14_audio.js` | Âm thanh tổng hợp bằng Web Audio |
+| `15_boons.js` | Rương và Bùa Lợi |
+| `17_hunter3d.js`, `17a_weapons.js` | Thợ săn và vũ khí 3D (vẫn dùng cho icon vũ khí) |
+| `18_anim.js` | Hoạt ảnh tư thế của boss |
+| `19_gear.js` | Trang bị theo hệ, vòng khắc hệ, công thức rèn |
+| `21_mobs3d.js`, `30_detail.js` | Mô hình 3D và chi tiết thêm của quái nhỏ |
+| `22_bossfx.js` | Hiệu ứng chiêu thức riêng từng boss |
+| `23_flow.js` | Chuyến săn 20 màn, cấp nguy hiểm, kết quả |
+| `24_forgetree.js` | Cây rèn |
+| `25_items.js` | Vật phẩm, icon nguyên liệu, đồ rơi |
+| `26_chibi.js`, `27_chibi_game.js` | Nhân vật pixel 2.5D và hiệu ứng pixel |
+| `28_light.js` | Ánh sáng động, chỉnh màu theo map |
+| `29_weather.js` | Khí quyển, thời tiết từng map |
+| `31_ui.js`, `32_uicss.js` | Giao diện pixel: HUD trong trận và các bảng menu |
+| `33_flowfx.js` | Thông báo nổi, chuyển cảnh |
+| `34_terrain.js` | Địa hình 5 map |
+| `35_props.js` | Đạo cụ 3D trên map: cây, đá, cột, tinh thể… |
+| `36_bosslook.js` | Màu viền, độ bóng và nhịp phát sáng riêng của từng boss |
+| `37_title.js` | Màn hình bắt đầu |
+| `38_hub.js` | Trại săn (vẽ lại) |
+| `39_wire.js` | Dây Tơ, đổi vũ khí, thanh đo Dây Tơ |
+| `99_boot.js` | Khởi động game |

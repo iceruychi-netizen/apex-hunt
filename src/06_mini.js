@@ -4,7 +4,7 @@
 
 // 6.1 MỘC GIÁP HẦU
 BOSSDEF.ape = {
-  name: 'Mộc Giáp Hầu', en: 'Mossback Ape', map: 0, apex: false, hp: 2500, col: '#4a5a3a', blood: '#b6ff7a',
+  name: 'Mộc Giáp Hầu', en: 'Mossback Ape', map: 0, apex: false, hp: 2000, col: '#4a5a3a', blood: '#b6ff7a',
   speed: 3.6, turn: 0.07, pref: 3, bodyR: 1.5, startDir: -Math.PI / 2,
   parts: [
     { id: 'face', name: 'Mặt', off: [1.1, 0], r: 0.75, h: 2.9, lean: 0.8, head: true, hz: HZ(1.5, 1.5, 1.2), el: EL(1.3, 0.8, 1.0, 0.6), col: '#8a6a50' },
